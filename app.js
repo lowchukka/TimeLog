@@ -1,7 +1,7 @@
 
 // TimeLog 3.0.50 — offline PWA; model parameters are imported locally.
 
-const VERSION = '3.0.92';
+const VERSION = '3.0.93';
 const MIN = 60000;
 function emptyState() { return {schema:1, revision:0, active:null, entries:[], credits:[], openings:{}}; }
 function assert(ok, message) { if (!ok) throw new Error(message); }
@@ -654,7 +654,7 @@ function setupNavViewport(){
  if(typeof ResizeObserver==='function'){const observer=new ResizeObserver(()=>{if(page==='reports'||page==='home')queueViewportSync();else watchNavViewport();});observer.observe($('main'));observer.observe($('page-scroll').querySelector('header'));observer.observe($('nav'));}
  settleNavViewport();
 }
-function applyTheme(){const effective=effectiveTheme();document.documentElement.dataset.theme=effective;const meta=document.querySelector('meta[name="theme-color"]');if(meta)meta.content=effective==='light'?'#f2f2f7':effective==='gray'?'#505055':'#000000';}
+function applyTheme(){const effective=effectiveTheme();document.documentElement.dataset.theme=effective;const meta=document.querySelector('meta[name="theme-color"]');if(meta)meta.content=effective==='light'?'#f2f2f7':effective==='gray'?'#242428':'#000000';}
 function themeControl(){return '<h2>Hell / Grau / Dunkel / System</h2><div class="theme-options">'+[['light','Hell'],['gray','Grau'],['dark','Dunkel'],['system','System']].map(([key,label])=>'<button class="theme-choice" aria-pressed="'+(theme===key)+'" onclick="setTheme(\''+key+'\')">'+label+(theme===key?' ✓':'')+'</button>').join('')+'</div><div class="appearance-divider"></div>';}
 
 const CKM_VISIBILITY_KEY='timelog.ckm.visible';
@@ -951,7 +951,7 @@ function workForecast(s,now){
  return {plan,goal:reached,current,projected,end,paused:a.pauseStart!==null};
 }
 let forecastCache=null;
-function updateForecast(t){const el=$('workForecast');if(!el)return;el.hidden=!t.a;if(!t.a){queueViewportSync();return;}
+function updateForecast(t){const el=$('workForecast');if(!el)return;el.hidden=!t.a;if(!t.a)return;
  const now=Date.now(),key=state.revision+'|'+Math.floor(now/MIN)+'|'+t.a.id;
  if(forecastCache?.key!==key){forecastCache={key,value:workForecast(state,now)};}
  if(el.dataset.forecastKey===key)return;el.dataset.forecastKey=key;const f=forecastCache.value;if(!f){el.textContent='Keine Regelzeit-Prognose für diese Buchung.';queueViewportSync();return;}
