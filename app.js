@@ -1,7 +1,7 @@
 
 // TimeLog 3.0.50 — offline PWA; model parameters are imported locally.
 
-const VERSION = '3.0.97';
+const VERSION = '3.0.98';
 const MIN = 60000;
 function emptyState() { return {schema:1, revision:0, active:null, entries:[], credits:[], openings:{}}; }
 function assert(ok, message) { if (!ok) throw new Error(message); }
@@ -529,11 +529,13 @@ var theme=readTheme();
 const SPLASH_KEY='timelog.splash.v1', SPLASH_FADE_MS=300;
 const SPLASH_DURATIONS=[0.5,1,1.5,2,2.5,3,3.5,4,4.5,5];
 const SPLASH_ORDERS=['logo-first','text-first'];
-// Keep the legacy duration fields: logoSeconds is phase 1, textSeconds is phase 2.
-function readSplashSettings(){try{const v=JSON.parse(localStorage.getItem(SPLASH_KEY));return {enabled:v?.enabled!==false,order:SPLASH_ORDERS.includes(v?.order)?v.order:'logo-first',logoSeconds:SPLASH_DURATIONS.includes(v?.logoSeconds)?v.logoSeconds:0.5,textSeconds:SPLASH_DURATIONS.includes(v?.textSeconds)?v.textSeconds:SPLASH_DURATIONS.includes(v?.seconds)?v.seconds:1.5};}catch{return {enabled:true,order:'logo-first',logoSeconds:0.5,textSeconds:1.5};}}
+const SPLASH_FADE_DURATIONS=Array.from({length:31},(_,i)=>i*100);
+function normalizeSplashSettings(v){const fade=k=>SPLASH_FADE_DURATIONS.includes(v?.[k])?v[k]:SPLASH_FADE_MS;return {enabled:v?.enabled!==false,order:SPLASH_ORDERS.includes(v?.order)?v.order:'logo-first',logoSeconds:SPLASH_DURATIONS.includes(v?.logoSeconds)?v.logoSeconds:0.5,textSeconds:SPLASH_DURATIONS.includes(v?.textSeconds)?v.textSeconds:SPLASH_DURATIONS.includes(v?.seconds)?v.seconds:1.5,logoFadeMs:fade('logoFadeMs'),textFadeMs:fade('textFadeMs'),exitFadeMs:fade('exitFadeMs')};}
+function readSplashSettings(){try{return normalizeSplashSettings(JSON.parse(localStorage.getItem(SPLASH_KEY)));}catch{return normalizeSplashSettings(null);}}
 var splashSettings=readSplashSettings();
-function saveSplashSettings(enabled,logoSeconds,textSeconds,order=splashSettings.order){if(pending||typeof enabled!=='boolean'||!SPLASH_DURATIONS.includes(logoSeconds)||!SPLASH_DURATIONS.includes(textSeconds)||!SPLASH_ORDERS.includes(order))return;const next={enabled,order,logoSeconds,textSeconds};try{localStorage.setItem(SPLASH_KEY,JSON.stringify(next));}catch{error='Splashscreen-Einstellung konnte nicht lokal gespeichert werden.';render();return;}splashSettings=next;error='';render();}
-function splashControl(){const disabled=splashSettings.enabled?'':' disabled',textFirst=splashSettings.order==='text-first',options=value=>SPLASH_DURATIONS.map(n=>'<option value="'+n+'"'+(n===value?' selected':'')+'>'+String(n).replace('.',',')+' s</option>').join('');return '<div class="appearance-divider"></div><h2>Splashscreen</h2><label class="check"><input type="checkbox" id="splashEnabled" '+(splashSettings.enabled?'checked':'')+' onchange="saveSplashSettings(this.checked,splashSettings.logoSeconds,splashSettings.textSeconds)">Splashscreen anzeigen</label><label for="splashOrder">Reihenfolge</label><select id="splashOrder" onchange="saveSplashSettings(splashSettings.enabled,splashSettings.logoSeconds,splashSettings.textSeconds,this.value)"'+disabled+'>'+[['logo-first','Logo zuerst'],['text-first','Schriftzug zuerst']].map(([value,label])=>'<option value="'+value+'"'+(splashSettings.order===value?' selected':'')+'>'+label+'</option>').join('')+'</select><label for="splashLogoSeconds">'+(textFirst?'Schriftzug allein':'Logo allein')+' (Sekunden)</label><select id="splashLogoSeconds" onchange="saveSplashSettings(splashSettings.enabled,Number(this.value),splashSettings.textSeconds)"'+disabled+'>'+options(splashSettings.logoSeconds)+'</select><label for="splashTextSeconds">Logo und Schriftzug (Sekunden)</label><select id="splashTextSeconds" onchange="saveSplashSettings(splashSettings.enabled,splashSettings.logoSeconds,Number(this.value))"'+disabled+'>'+options(splashSettings.textSeconds)+'</select><p class="sub muted">'+(textFirst?'Zuerst erscheint TimeLog, dann wird das Logo darüber eingeblendet.':'Zuerst erscheint das Logo, dann wird TimeLog darunter eingeblendet.')+' Beide Zeiten gelten für die vollständig sichtbare jeweilige Phase. Ein- und Überblenden dauern je 0,3 s. Wirksam beim nächsten vollständigen App-Start.</p>';}
+function saveSplashSettings(enabled,logoSeconds,textSeconds,order=splashSettings.order,logoFadeMs=splashSettings.logoFadeMs,textFadeMs=splashSettings.textFadeMs,exitFadeMs=splashSettings.exitFadeMs){if(pending||typeof enabled!=='boolean'||!SPLASH_DURATIONS.includes(logoSeconds)||!SPLASH_DURATIONS.includes(textSeconds)||!SPLASH_ORDERS.includes(order)||![logoFadeMs,textFadeMs,exitFadeMs].every(n=>SPLASH_FADE_DURATIONS.includes(n)))return;const next={enabled,order,logoSeconds,textSeconds,logoFadeMs,textFadeMs,exitFadeMs};try{localStorage.setItem(SPLASH_KEY,JSON.stringify(next));}catch{error='Splashscreen-Einstellung konnte nicht lokal gespeichert werden.';render();return;}splashSettings=next;error='';render();}
+function setSplashFade(key,value){if(!['logoFadeMs','textFadeMs','exitFadeMs'].includes(key)||!SPLASH_FADE_DURATIONS.includes(value))return;const next={...splashSettings,[key]:value};saveSplashSettings(next.enabled,next.logoSeconds,next.textSeconds,next.order,next.logoFadeMs,next.textFadeMs,next.exitFadeMs);}
+function splashControl(){const disabled=splashSettings.enabled?'':' disabled',textFirst=splashSettings.order==='text-first',options=value=>SPLASH_DURATIONS.map(n=>'<option value="'+n+'"'+(n===value?' selected':'')+'>'+String(n).replace('.',',')+' s</option>').join('');const fadeOptions=key=>SPLASH_FADE_DURATIONS.map(n=>'<option value="'+n+'"'+(n===splashSettings[key]?' selected':'')+'>'+(n===0?'0 s · Sofort':(n/1000).toFixed(1).replace('.',',')+' s')+'</option>').join('');const fadeControl=(key,label)=>'<label for="'+key+'">'+label+'</label><select id="'+key+'" onchange="setSplashFade(this.id,Number(this.value))"'+disabled+'>'+fadeOptions(key)+'</select>';const total=(splashSettings.logoSeconds+splashSettings.textSeconds+(splashSettings.logoFadeMs+splashSettings.textFadeMs+splashSettings.exitFadeMs)/1000).toFixed(1).replace('.',',');return '<div class="appearance-divider"></div><h2>Splashscreen</h2><label class="check"><input type="checkbox" id="splashEnabled" '+(splashSettings.enabled?'checked':'')+' onchange="saveSplashSettings(this.checked,splashSettings.logoSeconds,splashSettings.textSeconds)">Splashscreen anzeigen</label><label for="splashOrder">Reihenfolge</label><select id="splashOrder" onchange="saveSplashSettings(splashSettings.enabled,splashSettings.logoSeconds,splashSettings.textSeconds,this.value)"'+disabled+'>'+[['logo-first','Logo zuerst'],['text-first','Schriftzug zuerst']].map(([value,label])=>'<option value="'+value+'"'+(splashSettings.order===value?' selected':'')+'>'+label+'</option>').join('')+'</select><label for="splashLogoSeconds">'+(textFirst?'Schriftzug allein':'Logo allein')+' (Sekunden)</label><select id="splashLogoSeconds" onchange="saveSplashSettings(splashSettings.enabled,Number(this.value),splashSettings.textSeconds)"'+disabled+'>'+options(splashSettings.logoSeconds)+'</select><label for="splashTextSeconds">Logo und Schriftzug (Sekunden)</label><select id="splashTextSeconds" onchange="saveSplashSettings(splashSettings.enabled,splashSettings.logoSeconds,Number(this.value))"'+disabled+'>'+options(splashSettings.textSeconds)+'</select>'+fadeControl('logoFadeMs','Logo einblenden (Sekunden)')+fadeControl('textFadeMs','Schriftzug einblenden (Sekunden)')+fadeControl('exitFadeMs','Zur App überblenden (Sekunden)')+'<p class="sub muted">'+(textFirst?'Zuerst erscheint TimeLog, dann wird das Logo darüber eingeblendet.':'Zuerst erscheint das Logo, dann wird TimeLog darunter eingeblendet.')+' Standzeiten gelten für die vollständig sichtbare Phase. Einblendzeiten gelten für das jeweilige Element, unabhängig von der Reihenfolge. '+(splashSettings.enabled?'Gesamtdauer ca. '+total+' s (ggf. länger bei App-Start).':'Splashscreen deaktiviert.')+' Bei reduzierter Bewegung entfallen die Animationen. Wirksam beim nächsten vollständigen App-Start.</p>';}
 
 const systemThemeQuery=typeof window.matchMedia==='function'?window.matchMedia('(prefers-color-scheme: dark)'):null;
 function effectiveTheme(){return theme==='system'?(systemThemeQuery&&!systemThemeQuery.matches?'light':'dark'):theme;}
@@ -1603,8 +1605,10 @@ function minimumStartupDisplay(){
  const splash=$('startup-splash');
  if(!splash||!splashSettings.enabled){splash?.remove();return {promise:Promise.resolve(),cancel(){}};}
  document.documentElement.removeAttribute('data-splash-disabled');
- const reduced=window.matchMedia('(prefers-reduced-motion: reduce)').matches,fade=reduced?0:SPLASH_FADE_MS,logo=splash.querySelector('.startup-logo');
- const textFirst=splashSettings.order==='text-first',firstClass=textFirst?'startup-name-visible':'startup-revealed',secondClass=textFirst?'startup-revealed':'startup-name-visible';
+ const reduced=window.matchMedia('(prefers-reduced-motion: reduce)').matches,logo=splash.querySelector('.startup-logo');
+ const logoFade=reduced?0:splashSettings.logoFadeMs,textFade=reduced?0:splashSettings.textFadeMs;
+ splash.style.setProperty('--splash-logo-fade',logoFade+'ms');splash.style.setProperty('--splash-text-fade',textFade+'ms');splash.style.setProperty('--splash-exit-fade',(reduced?0:splashSettings.exitFadeMs)+'ms');
+ const textFirst=splashSettings.order==='text-first',firstClass=textFirst?'startup-name-visible':'startup-revealed',secondClass=textFirst?'startup-revealed':'startup-name-visible',firstFade=textFirst?textFade:logoFade,secondFade=textFirst?logoFade:textFade;
  let frame=0,timer=0,done=false,resolve,run=0;
  const promise=new Promise(r=>resolve=r);
  const clear=()=>{run++;cancelAnimationFrame(frame);clearTimeout(timer);};
@@ -1613,8 +1617,8 @@ function minimumStartupDisplay(){
   const id=run,valid=()=>!done&&!document.hidden&&id===run;let started=false;
   const reveal=()=>{if(!valid()||started)return;started=true;frame=requestAnimationFrame(()=>{frame=requestAnimationFrame(()=>{if(!valid())return;splash.classList.add(firstClass);
    frame=requestAnimationFrame(()=>{if(!valid())return;timer=setTimeout(()=>{if(!valid())return;splash.classList.add(secondClass);
-    frame=requestAnimationFrame(()=>{if(valid())timer=setTimeout(finish,splashSettings.textSeconds*1000+fade);});
-   },splashSettings.logoSeconds*1000+fade);});
+    frame=requestAnimationFrame(()=>{if(valid())timer=setTimeout(finish,splashSettings.textSeconds*1000+secondFade);});
+   },splashSettings.logoSeconds*1000+firstFade);});
   });});};
   // Decode the cached local icon before timing; a bounded fallback avoids blocking startup on a broken image.
   if(logo&&typeof logo.decode==='function'){timer=setTimeout(reveal,1500);logo.decode().catch(()=>{}).then(()=>{if(!valid()||started)return;clearTimeout(timer);reveal();});}else reveal();
@@ -1624,10 +1628,12 @@ function minimumStartupDisplay(){
 function finishStartupSplash(immediate=false){
  const splash=$('startup-splash');if(!splash)return;
  splash.setAttribute('aria-hidden','true');
- if(immediate||window.matchMedia('(prefers-reduced-motion: reduce)').matches){splash.remove();return;}
+ const fade=splashSettings.exitFadeMs;
+ if(immediate||!fade||window.matchMedia('(prefers-reduced-motion: reduce)').matches){splash.remove();return;}
+ splash.style.setProperty('--splash-exit-fade',fade+'ms');
  splash.classList.add('startup-finished');
  splash.addEventListener('transitionend',event=>{if(event.target===splash&&event.propertyName==='opacity')splash.remove();});
- setTimeout(()=>splash.remove(),SPLASH_FADE_MS+100);
+ setTimeout(()=>splash.remove(),fade+100);
 }
 async function init(){const minimum=minimumStartupDisplay();let failed=false;try{applyTheme();setupSystemTheme();db=await openDB();const loaded=await readState();state=loaded||emptyState();saved=state.revision;status='Lokal gespeichert';render();setupNavViewport();setupLayoutDrag();setupBackSwipe();setupMonthSwipe();setupNavSwipe();setupHomeResume();setInterval(live,250);offlineSetup();await minimum.promise;}catch(e){failed=true;if(db)db.close();db=null;status='Speicher nicht verfügbar';error=String(e.message||e);$('heading').textContent='Speicherfehler';$('main').textContent='Es wird nichts überschrieben. Bitte App erneut öffnen.';syncUI();}finally{minimum.cancel();finishStartupSplash(failed);}}
 init();
