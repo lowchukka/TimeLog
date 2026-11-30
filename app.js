@@ -1,7 +1,7 @@
 
 // TimeLog 3.0.50 — offline PWA; model parameters are imported locally.
 
-const VERSION = '3.0.95';
+const VERSION = '3.0.96';
 const MIN = 60000;
 function emptyState() { return {schema:1, revision:0, active:null, entries:[], credits:[], openings:{}}; }
 function assert(ok, message) { if (!ok) throw new Error(message); }
@@ -528,10 +528,10 @@ function readTheme(){try{const value=localStorage.getItem(THEME_KEY);return ['li
 var theme=readTheme();
 const SPLASH_KEY='timelog.splash.v1', SPLASH_FADE_MS=300;
 const SPLASH_DURATIONS=[0.5,1,1.5,2,2.5,3,3.5,4,4.5,5];
-function readSplashSettings(){try{const v=JSON.parse(localStorage.getItem(SPLASH_KEY));return {enabled:v?.enabled!==false,seconds:SPLASH_DURATIONS.includes(v?.seconds)?v.seconds:1.5};}catch{return {enabled:true,seconds:1.5};}}
+function readSplashSettings(){try{const v=JSON.parse(localStorage.getItem(SPLASH_KEY));return {enabled:v?.enabled!==false,logoSeconds:SPLASH_DURATIONS.includes(v?.logoSeconds)?v.logoSeconds:0.5,textSeconds:SPLASH_DURATIONS.includes(v?.textSeconds)?v.textSeconds:SPLASH_DURATIONS.includes(v?.seconds)?v.seconds:1.5};}catch{return {enabled:true,logoSeconds:0.5,textSeconds:1.5};}}
 var splashSettings=readSplashSettings();
-function saveSplashSettings(enabled,seconds){if(pending||typeof enabled!=='boolean'||!SPLASH_DURATIONS.includes(seconds))return;const next={enabled,seconds};try{localStorage.setItem(SPLASH_KEY,JSON.stringify(next));}catch{error='Splashscreen-Einstellung konnte nicht lokal gespeichert werden.';render();return;}splashSettings=next;error='';render();}
-function splashControl(){return '<div class="appearance-divider"></div><h2>Splashscreen</h2><label class="check"><input type="checkbox" id="splashEnabled" '+(splashSettings.enabled?'checked':'')+' onchange="saveSplashSettings(this.checked,splashSettings.seconds)">Splashscreen anzeigen</label><label for="splashSeconds">Anzeigedauer (Sekunden)</label><select id="splashSeconds" onchange="saveSplashSettings(splashSettings.enabled,Number(this.value))"'+(splashSettings.enabled?'':' disabled')+'>'+SPLASH_DURATIONS.map(n=>'<option value="'+n+'"'+(n===splashSettings.seconds?' selected':'')+'>'+String(n).replace('.',',')+' s</option>').join('')+'</select><p class="sub muted">Die Dauer gilt für die vollständig sichtbare Startanzeige. Ein- und Überblenden dauern jeweils 0,3 s. Wirksam beim nächsten vollständigen App-Start.</p>';}
+function saveSplashSettings(enabled,logoSeconds,textSeconds){if(pending||typeof enabled!=='boolean'||!SPLASH_DURATIONS.includes(logoSeconds)||!SPLASH_DURATIONS.includes(textSeconds))return;const next={enabled,logoSeconds,textSeconds};try{localStorage.setItem(SPLASH_KEY,JSON.stringify(next));}catch{error='Splashscreen-Einstellung konnte nicht lokal gespeichert werden.';render();return;}splashSettings=next;error='';render();}
+function splashControl(){const disabled=splashSettings.enabled?'':' disabled',options=value=>SPLASH_DURATIONS.map(n=>'<option value="'+n+'"'+(n===value?' selected':'')+'>'+String(n).replace('.',',')+' s</option>').join('');return '<div class="appearance-divider"></div><h2>Splashscreen</h2><label class="check"><input type="checkbox" id="splashEnabled" '+(splashSettings.enabled?'checked':'')+' onchange="saveSplashSettings(this.checked,splashSettings.logoSeconds,splashSettings.textSeconds)">Splashscreen anzeigen</label><label for="splashLogoSeconds">Logo allein (Sekunden)</label><select id="splashLogoSeconds" onchange="saveSplashSettings(splashSettings.enabled,Number(this.value),splashSettings.textSeconds)"'+disabled+'>'+options(splashSettings.logoSeconds)+'</select><label for="splashTextSeconds">Logo und Schriftzug (Sekunden)</label><select id="splashTextSeconds" onchange="saveSplashSettings(splashSettings.enabled,splashSettings.logoSeconds,Number(this.value))"'+disabled+'>'+options(splashSettings.textSeconds)+'</select><p class="sub muted">Zuerst erscheint das Logo, dann wird TimeLog darunter eingeblendet. Beide Zeiten gelten für die vollständig sichtbare jeweilige Phase. Ein- und Überblenden dauern je 0,3 s. Wirksam beim nächsten vollständigen App-Start.</p>';}
 
 const systemThemeQuery=typeof window.matchMedia==='function'?window.matchMedia('(prefers-color-scheme: dark)'):null;
 function effectiveTheme(){return theme==='system'?(systemThemeQuery&&!systemThemeQuery.matches?'light':'dark'):theme;}
@@ -1595,21 +1595,26 @@ function setupHomeResume(){
   if(event.persisted&&!document.hidden){wasHidden=false;resume();}
  });
 }
-// Start in black; count the hold only after the foreground fade-in.
+// Two foreground phases: logo alone, then logo with name. Keep the existing startup readiness gate.
 function minimumStartupDisplay(){
  splashSettings=readSplashSettings();
  const splash=$('startup-splash');
  if(!splash||!splashSettings.enabled){splash?.remove();return {promise:Promise.resolve(),cancel(){}};}
  document.documentElement.removeAttribute('data-splash-disabled');
- const reduced=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
- let frame=0,timer=0,done=false,resolve;
+ const reduced=window.matchMedia('(prefers-reduced-motion: reduce)').matches,fade=reduced?0:SPLASH_FADE_MS,logo=splash.querySelector('.startup-logo');
+ let frame=0,timer=0,done=false,resolve,run=0;
  const promise=new Promise(r=>resolve=r);
- const clear=()=>{cancelAnimationFrame(frame);clearTimeout(timer);};
+ const clear=()=>{run++;cancelAnimationFrame(frame);clearTimeout(timer);};
  const finish=()=>{if(done)return;done=true;clear();document.removeEventListener('visibilitychange',arm);resolve();};
- const arm=()=>{clear();if(!$('startup-splash')){finish();return;}splash.classList.remove('startup-revealed');if(document.hidden)return;
-  frame=requestAnimationFrame(()=>{frame=requestAnimationFrame(()=>{if(document.hidden||done)return;splash.classList.add('startup-revealed');
-   frame=requestAnimationFrame(()=>{if(!document.hidden&&!done)timer=setTimeout(finish,splashSettings.seconds*1000+(reduced?0:SPLASH_FADE_MS));});
-  });});
+ const arm=()=>{clear();if(!$('startup-splash')){finish();return;}splash.classList.remove('startup-revealed','startup-name-visible');if(document.hidden)return;
+  const id=run,valid=()=>!done&&!document.hidden&&id===run;let started=false;
+  const reveal=()=>{if(!valid()||started)return;started=true;frame=requestAnimationFrame(()=>{frame=requestAnimationFrame(()=>{if(!valid())return;splash.classList.add('startup-revealed');
+   frame=requestAnimationFrame(()=>{if(!valid())return;timer=setTimeout(()=>{if(!valid())return;splash.classList.add('startup-name-visible');
+    frame=requestAnimationFrame(()=>{if(valid())timer=setTimeout(finish,splashSettings.textSeconds*1000+fade);});
+   },splashSettings.logoSeconds*1000+fade);});
+  });});};
+  // Decode the cached local icon before timing; a bounded fallback avoids blocking startup on a broken image.
+  if(logo&&typeof logo.decode==='function'){timer=setTimeout(reveal,1500);logo.decode().catch(()=>{}).then(()=>{if(!valid()||started)return;clearTimeout(timer);reveal();});}else reveal();
  };
  document.addEventListener('visibilitychange',arm);arm();return {promise,cancel:finish};
 }
