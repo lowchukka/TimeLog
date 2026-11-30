@@ -1,7 +1,7 @@
 
 // TimeLog 3.0.50 — offline PWA; model parameters are imported locally.
 
-const VERSION = '3.0.93';
+const VERSION = '3.0.94';
 const MIN = 60000;
 function emptyState() { return {schema:1, revision:0, active:null, entries:[], credits:[], openings:{}}; }
 function assert(ok, message) { if (!ok) throw new Error(message); }
@@ -955,7 +955,7 @@ function updateForecast(t){const el=$('workForecast');if(!el)return;el.hidden=!t
  const now=Date.now(),key=state.revision+'|'+Math.floor(now/MIN)+'|'+t.a.id;
  if(forecastCache?.key!==key){forecastCache={key,value:workForecast(state,now)};}
  if(el.dataset.forecastKey===key)return;el.dataset.forecastKey=key;const f=forecastCache.value;if(!f){el.textContent='Keine Regelzeit-Prognose für diese Buchung.';queueViewportSync();return;}
- el.innerHTML='<button class="forecast-card" onclick="openWorkForecast()" aria-label="Feierabendprognose öffnen">'+extraRow('Regelzeit erreicht',forecastGoalLabel(f,now))+extraRow('Regulärer Feierabend',fmt(f.end))+extraRow('Abweichung bei Planende',f.projected===null?'–':signed(f.projected-f.plan.minutes),f.projected===null?'':color(f.projected-f.plan.minutes))+'</button>';queueViewportSync();
+ el.innerHTML='<div class="forecast-card">'+extraRow('Regelzeit erreicht',forecastGoalLabel(f,now))+extraRow('Regulärer Feierabend',fmt(f.end))+extraRow('Abweichung bei Planende',f.projected===null?'–':signed(f.projected-f.plan.minutes),f.projected===null?'':color(f.projected-f.plan.minutes))+'</div>';queueViewportSync();
 }
 function forecastGoalLabel(f,now){return f.current>=f.plan.minutes&&f.goal!==null&&f.goal<=Math.ceil(now/MIN)*MIN?'Erreicht':f.goal===null?'Nicht erreichbar':fmt(f.goal);}
 function openWorkForecast(){if(!state.active||pending)return;const now=Date.now(),f=workForecast(state,now);if(!f)return;openForm('Feierabendprognose',extraRow('Regelzeit erreicht',forecastGoalLabel(f,now))+extraRow('Regulärer Feierabend',fmt(f.end))+extraRow('Abweichung bei Planende',f.projected===null?'–':signed(f.projected-f.plan.minutes),f.projected===null?'':color(f.projected-f.plan.minutes)),null);}
