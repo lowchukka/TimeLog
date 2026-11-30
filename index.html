@@ -409,7 +409,7 @@ body.reports-compact #main .missing-booking-card{border:1px solid var(--pending,
 .missing-booking-day>small{display:block;margin-top:3px}
 .missing-booking-actions{display:flex;gap:8px;margin-top:7px}
 .missing-booking-actions button{flex:1;min-width:0;min-height:44px;font-size:14px;padding:7px 5px}
-.work-forecast{border-top:1px solid var(--line,#38383a);margin-top:6px;padding-top:4px;font-size:13px}.work-forecast[hidden]{display:none}.work-forecast .report-row{padding:1px 0}.work-forecast small{font-size:11px}
+.home-progress-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:center}.home-progress-row .track{margin:0}.progress-percent{min-width:40px;text-align:right;font-size:12px;font-variant-numeric:tabular-nums;color:var(--muted)}.work-forecast{border-top:1px solid var(--line,#38383a);margin-top:6px;padding-top:6px;font-size:13px}.work-forecast[hidden]{display:none}.work-forecast .report-row{padding:1px 0}.work-forecast small{font-size:11px}.forecast-card{display:block;width:100%;background:transparent;color:inherit;border:1px solid var(--line,#38383a);padding:10px 12px;border-radius:16px;text-align:left}.forecast-card .report-row strong{font-weight:700}
 /* 3.0.90: planning metric, keep the existing reorderable card. */
 .za-planning-card small{display:block;white-space:normal;overflow-wrap:anywhere}.za-plan-info{background:transparent;border:0;padding:0;min-height:44px;color:var(--muted);font-size:12px;text-align:left;width:100%;margin:2px 0 0;box-shadow:none}
 
@@ -427,9 +427,9 @@ body.home-compact #main .grid .card{padding-block:7px}
 body.home-compact #main .home-summary .num{margin:2px 0}
 body.home-compact #main .home-absence{padding-block:1px}
 body.home-compact #main .home-absence .listrow{min-height:44px}
-body.home-compact #main .work-forecast{margin-top:2px;padding-top:0}
-body.home-compact #main .forecast-summary{display:flex;align-items:center;justify-content:space-between;gap:5px;width:100%;background:transparent;color:inherit;font-size:12px;font-weight:400;padding:0;min-height:44px;text-align:left}
-.forecast-summary strong{white-space:nowrap;font-variant-numeric:tabular-nums}
+body.home-compact #main .work-forecast{margin-top:2px;padding-top:0}html:not(.home-forecast-inline) body.home-compact #main .work-forecast{display:none!important}
+body.home-compact #main .forecast-card{padding:8px 10px;border-radius:14px}body.home-compact #main .forecast-card .report-row{padding:0}body.home-compact #main .forecast-card .report-row + .report-row{margin-top:3px}
+.forecast-card strong{white-space:nowrap;font-variant-numeric:tabular-nums}
 body.home-compact #main .za-planning-card{position:relative}
 body.home-compact #main .za-planning-card .label{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 body.home-compact #main button.za-planning-card{background:var(--card);color:inherit;text-align:left;font-weight:400;display:block;width:100%;min-width:0;box-shadow:none}body.home-compact #main .za-planning-card .num{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -438,28 +438,28 @@ html.home-scroll-locked{overflow-y:hidden;overscroll-behavior-y:none}body.home-c
 html.home-scroll-locked body.home-compact{overflow-y:hidden;overscroll-behavior-y:none}
 @media(max-height:700px){body.home-compact #main{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}body.home-compact #main>*{grid-column:1/-1}body.home-compact #main>button.full{grid-column:auto;margin:0;font-size:12px;line-height:1.15}body.home-compact #main:has(>.warn)>.home-more{grid-column:1/-1}body.home-compact #main .timer{font-size:clamp(32px,10vw,48px)}body.home-compact #main>.card.home-timer-card{padding-block:6px;gap:0}body.home-compact #page-scroll>header #heading{font-size:24px}body.home-compact #page-scroll>header #subtitle{font-size:12px}body.home-compact #page-scroll{padding-top:calc(6px + env(safe-area-inset-top,0px))}}
 @media(max-height:700px){body.home-compact #main .home-timer-card:has(.home-reset)>.label{min-height:22px}body.home-compact #main .home-timer-card .home-reset{top:0;right:0}}
-@media(max-height:600px){body.home-compact #main{grid-template-columns:repeat(6,minmax(0,1fr))}body.home-compact #main>button.full{grid-column:span 3}body.home-compact #main:has(>.warn)>button.full{grid-column:span 2}body.home-compact #main #workForecast{display:none}body.home-compact #main .home-summary .card,body.home-compact #main .grid .card{padding-block:5px}body.home-compact #main .home-absence .listrow small{font-size:10px}}
+@media(max-height:600px){body.home-compact #main{grid-template-columns:repeat(6,minmax(0,1fr))}body.home-compact #main>button.full{grid-column:span 3}body.home-compact #main:has(>.warn)>button.full{grid-column:span 2}body.home-compact #main #workForecast{display:none!important}body.home-compact #main .home-summary .card,body.home-compact #main .grid .card{padding-block:5px}body.home-compact #main .home-absence .listrow small{font-size:10px}}
 /* Independent calendar preference and four display modes. */
 .theme-options{grid-template-columns:repeat(2,minmax(0,1fr))}
 .calendar-default-options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
 /* Gray changes neutral surfaces only; booking and action palettes remain independent. */
-html[data-theme="gray"]{color-scheme:dark;--bg:#505055;--card:#606066;--muted:#f0f0f2;--line:#88888e;--green:#a4f0bf;--red:#ffc0c0;--blue:#c4ddff;--pending:#ffe0a6;background:var(--bg)}
+html[data-theme="gray"]{color-scheme:dark;--bg:#242428;--card:#2f3035;--muted:#d4d4da;--line:#4f5058;--green:#a4f0bf;--red:#ffc0c0;--blue:#c4ddff;--pending:#ffe0a6;background:var(--bg)}
 html[data-theme="gray"] body{background:var(--bg);color:#fff}
 html[data-theme="gray"] #page-scroll,html[data-theme="gray"] #overlay{background:var(--bg)}
-html[data-theme="gray"] button:where(:not(.primary):not(.warn):not(.danger):not(.listrow):not(.home-reset):not(.za-plan-info):not(.forecast-summary)){background:#6c6c73;color:#fff}
+html[data-theme="gray"] button:where(:not(.primary):not(.warn):not(.danger):not(.listrow):not(.home-reset):not(.za-plan-info):not(.forecast-card)){background:#3a3b41;color:#fff}
 html[data-theme="gray"] button.listrow,html[data-theme="gray"] .report-fold-toggle{background:transparent;color:inherit;border-color:var(--line)}
-html[data-theme="gray"] .nav{background:#47474c;border-color:var(--line)}
+html[data-theme="gray"] .nav{background:#1f2024;border-color:var(--line)}
 html[data-theme="gray"] .nav button{background:transparent;color:var(--muted)}
-html[data-theme="gray"] .nav button.sel{background:#6c6c73;color:#fff}
-html[data-theme="gray"] .home-compact #main .home-more{background:#6c6c73;color:#fff}
-html[data-theme="gray"] :is(input,select,textarea){background:#45454a;color:#fff;border-color:#a3a3aa}
-html[data-theme="gray"] .calendar button:not(.ok):not(.sick):not(.vacation):not(.holiday):not(.credit):not(.ckm-only){background:#74747a;color:#fff}
-html[data-theme="gray"] .calendar button.off:not(.ok):not(.sick):not(.vacation):not(.holiday):not(.credit):not(.ckm-only){background:#505055;color:#e9e9ed}
+html[data-theme="gray"] .nav button.sel{background:#3a3b41;color:#fff}
+html[data-theme="gray"] .home-compact #main .home-more{background:#3a3b41;color:#fff}
+html[data-theme="gray"] :is(input,select,textarea){background:#1f2024;color:#fff;border-color:#6f7078}
+html[data-theme="gray"] .calendar button:not(.ok):not(.sick):not(.vacation):not(.holiday):not(.credit):not(.ckm-only){background:#3a3b41;color:#fff}
+html[data-theme="gray"] .calendar button.off:not(.ok):not(.sick):not(.vacation):not(.holiday):not(.credit):not(.ckm-only){background:#242428;color:#d4d4da}
 html[data-theme="gray"] .calendar button.ok{background:#24543e;color:#fff}html[data-theme="gray"] .calendar button.sick{background:#9f3043;color:#fff}html[data-theme="gray"] .calendar button.vacation{background:#85468f;color:#fff}html[data-theme="gray"] .calendar button.holiday{background:#285ca3;color:#fff}html[data-theme="gray"] .calendar button.credit{background:#45536a;color:#fff}
 html[data-theme="gray"] body[data-palette="pastel"] .calendar button.ok{background:#a8d5ba;color:#202125}html[data-theme="gray"] body[data-palette="pastel"] .calendar button.sick{background:#efa59b;color:#202125}html[data-theme="gray"] body[data-palette="pastel"] .calendar button.vacation{background:#c7a5e5;color:#202125}html[data-theme="gray"] body[data-palette="pastel"] .calendar button.holiday{background:#91bfee;color:#202125}html[data-theme="gray"] body[data-palette="pastel"] .calendar button.credit{background:#e5d4a7;color:#202125}
 html[data-theme="gray"] .calendar button.ckm-only{background:var(--ckm-calendar-yellow);color:var(--ckm-calendar-ink)}
 html[data-theme="gray"] .holidaytext{color:var(--blue)}
-html[data-theme="gray"] .track{background:#414147}
+html[data-theme="gray"] .track{background:#1b1c20}
 html[data-theme="gray"] :is(.appearance-divider,.ckm-times,.ckm-preview,.ckm-table tbody tr,.report-row,.settings-menu .listrow:not(:last-child)){border-color:var(--line)}
 html[data-theme="gray"] #overlay:has(#discardConfirm):not(.hidden){background:rgba(0,0,0,.66)}
 
