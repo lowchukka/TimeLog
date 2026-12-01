@@ -1,7 +1,7 @@
 
 // TimeLog 3.0.50 — offline PWA; model parameters are imported locally.
 
-const VERSION = '3.0.99';
+const VERSION = '3.0.102';
 const MIN = 60000;
 function emptyState() { return {schema:1, revision:0, active:null, entries:[], credits:[], openings:{}}; }
 function assert(ok, message) { if (!ok) throw new Error(message); }
@@ -665,6 +665,8 @@ const CKM_VISIBILITY_KEY='timelog.ckm.visible';
 function readCkmVisible(){try{return localStorage.getItem(CKM_VISIBILITY_KEY)!=='false';}catch(e){return true;}}
 var ckmVisible=readCkmVisible();
 function setCkmVisible(value){if(typeof value!=='boolean'||pending)return;try{localStorage.setItem(CKM_VISIBILITY_KEY,String(value));}catch(e){error='CKM-Sichtbarkeit konnte nicht lokal gespeichert werden.';syncUI();return;}ckmVisible=value;error='';render();}
+// Main tab is in-memory only: a fresh document starts on Heute.
+function validMainTab(p){return ['home','calendar','reports','ckm','settings'].includes(p)&&(p!=='ckm'||ckmVisible)?p:'home';}
 function navItems(){return [['home','Heute'],['calendar','Kalender'],['reports','Daten'],['ckm','CKM'],['settings','Settings']].filter(([key])=>key!=='ckm'||ckmVisible);}
 function ckmVisibilityControl(){return '<div class="appearance-divider"></div><h2>Navigation</h2><button class="ckm-switch" role="switch" aria-label="CKM anzeigen" aria-checked="'+ckmVisible+'" onclick="setCkmVisible('+(!ckmVisible)+')"><span>CKM anzeigen</span><span class="switch-track" aria-hidden="true"><i></i></span></button><p class="sub muted">Blendet den CKM-Reiter und die gelben CKM-Zeiten im Kalender ein oder aus. Einstellungen und gespeicherte Daten bleiben erhalten.</p>';}
 
@@ -683,7 +685,7 @@ function metric(label,value,detail='',cls=''){return '<div class="card"><div cla
 function btn(text,action,cls=''){return '<button class="'+cls+'" onclick="'+esc(action)+'">'+esc(text)+'</button>';}
 function line(title,sub,right,action,edit=false){return '<button class="listrow'+(edit?' entry-edit':'')+'"'+(edit?' aria-label="'+esc(title+' · '+sub+' · Bearbeiten')+'"':'')+' onclick="'+esc(action)+'"><span>'+esc(title)+'<small>'+esc(sub)+'</small></span><span>'+esc(right||'›')+(edit?'<svg class="entry-pencil" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m14 5 5 5M4 20l5-1L20 8a2.8 2.8 0 0 0-4-4L5 15z"/></svg>':'')+'</span></button>';}
 function go(p){
- const next=p==='ckm'&&!ckmVisible?'home':p;
+ const next=validMainTab(p);
  // Re-entering either month-based tab starts at the current local month.
  // Re-rendering the same tab or closing a dialog must preserve its selection.
  if(next!==page&&(next==='calendar'||next==='reports')){
@@ -1085,13 +1087,15 @@ function openFixedMonthAB(){
 function settings(){
  const today=localDay(Date.now()),back=btn('‹ Settings','openSettingsSection(\'\')','settings-back'),section=(title,body)=>back+'<div class="card"><h2>'+title+'</h2>'+body+'</div>';
  if(settingsSection==='model'||settingsSection==='pause')return section('Arbeitszeitmodell',state.model?modelDetails(state)+'<div class="appearance-divider"></div><h2>Pausenregelung</h2>'+effectivePauseSummary(state,today)+((state.pauseDaysHistory||[]).some(p=>p.from>today)?'<p class="sub muted">Änderung ab künftigem Datum vorgemerkt</p>':'')+btn('Pausenregelung bearbeiten','openPauseSettings()','full')+btn('Arbeitszeitmodell exportieren',"request({type:'profileExport'})",'full')+'<p class="sub muted">Private JSON-Datei mit Modell und Pausenregeln; ohne Buchungen oder CKM-Daten.</p>':profileRequired());
- if(settingsSection==='appearance')return section('Darstellung',themeControl()+'<p class="muted">Farbschema für Kalender und Buttons</p><div class="palette-options">'+[['original','Original'],['pastel','Pastell']].map(([key,label])=>'<button class="palette-choice" aria-pressed="'+(palette===key)+'" onclick="setPalette(\''+key+'\')"><span>'+label+'</span><span class="palette-swatches '+key+'"><i></i><i></i><i></i><i></i></span><span class="palette-mark">'+(palette===key?'✓':'')+'</span></button>').join('')+'</div><p class="sub muted">System folgt automatisch der Darstellung des Geräts. Original und Pastell sind unabhängig davon. Die Auswahl wird nur auf diesem Gerät gespeichert.</p>'+calendarDefaultControl()+'<div class="appearance-divider"></div><h2>Kartenanordnung</h2><p class="sub muted">Block ca. eine halbe Sekunde gedrückt halten und verschieben. Auf Heute: Karten eines Paares seitlich tauschen, das gesamte Paar nach oben oder unten verschieben. Andere Raster über die Zwischenräume als Gruppe verschieben. Die Reihenfolge wird für jeden Bereich lokal gespeichert.</p>'+btn('Standardanordnung wiederherstellen','resetLayoutOrder()','full')+'<p class="sub muted">Setzt nur die Anordnung aller Bereiche auf den Stand von 3.0.61 mit ergänzter Jahresübersicht und ZA-Einstellung zurück. Buchungen, Farben und übrige Einstellungen bleiben erhalten.</p>'+splashControl());
+ if(settingsSection==='appearance')return section('Darstellung',themeControl()+'<p class="muted">Farbschema für Kalender und Buttons</p><div class="palette-options">'+[['original','Original'],['pastel','Pastell']].map(([key,label])=>'<button class="palette-choice" aria-pressed="'+(palette===key)+'" onclick="setPalette(\''+key+'\')"><span>'+label+'</span><span class="palette-swatches '+key+'"><i></i><i></i><i></i><i></i></span><span class="palette-mark">'+(palette===key?'✓':'')+'</span></button>').join('')+'</div><p class="sub muted">System folgt automatisch der Darstellung des Geräts. Original und Pastell sind unabhängig davon. Die Auswahl wird nur auf diesem Gerät gespeichert.</p>'+calendarDefaultControl()+'<div class="appearance-divider"></div><h2>Kartenanordnung</h2><p class="sub muted">Block ca. eine halbe Sekunde gedrückt halten und verschieben. Auf Heute: Karten eines Paares seitlich tauschen, das gesamte Paar nach oben oder unten verschieben. Andere Raster über die Zwischenräume als Gruppe verschieben. Die Reihenfolge wird für jeden Bereich lokal gespeichert.</p>'+btn('Standardanordnung wiederherstellen','resetLayoutOrder()','full')+'<p class="sub muted">Setzt die Kartenanordnung auf Heute, Kalender, Daten und CKM zurück. Die Reihenfolge der Settings-Zeilen in APP und SYSTEM sowie Buchungen, Farben und übrige Einstellungen bleiben erhalten.</p>'+splashControl());
  if(settingsSection==='za')return section('ZA-Konto',state.model?btn('ZA-Planung · Details','openZAPlanning()','full')+zaMonthFields()+'<p class="sub muted">Bearbeitet wird der offizielle ZA-Vormonatssaldo für den gewählten Abrechnungsmonat.</p><p id="zaMonthError" class="error"></p>'+btn('Saldo bearbeiten','editOpening()','full')+'<p class="sub muted">Geschäftsjahresabschluss: Abschlussmonat auswählen; Auszahlung und offizieller Schlussstand separat erfassen.</p>'+btn('Geschäftsjahresabschluss bearbeiten','editFiscalClosing()','full'):profileRequired());
  if(settingsSection==='ckm')return section('CKM',ckmSettings());
  if(settingsSection==='update')return section('App aktualisieren','<div class="report-row"><span>Installierte Version</span><strong>'+VERSION+'</strong></div><p class="sub muted">Nur öffentliche Programmdateien werden geladen. Deine Buchungen und Einstellungen bleiben lokal erhalten. Eine lokale JSON-Sicherung vor Updates wird empfohlen. Nach einem vorbereiteten Update die App im App-Umschalter vollständig schließen und erneut öffnen.</p><button id="updateButton" class="full primary" onclick="checkAppUpdate()"'+(updateBusy?' disabled':'')+'>Nach Updates suchen</button><p id="updateStatus" class="sub muted" role="status" aria-live="polite">'+esc(updateStatus)+'</p>'+btn('Navigationsdiagnose anzeigen','openNavDiagnostic()','full')+'<p class="sub muted">Lokaler Layoutbericht für die Menüleistenprüfung.</p>');
  if(settingsSection==='backup')return section('Datensicherung & Import',btn('JSON-Sicherung',"request({type:'json'})",'full')+btn('Monatsimport · Historische Buchungen','openHistory()','full')+btn('JSON importieren / wiederherstellen','openImport()','full')+'<p id="historySync" class="sub" role="status" aria-live="polite" hidden></p><p class="sub muted">JSON-Sicherung enthält auch das Arbeitszeitmodell, Pausenregeln und alle CKM-Einträge samt Stundenlohn. Unter „Auf meinem iPhone“ ablegen; Browserdaten können verloren gehen. Darstellung und CKM-Sichtbarkeit sind separate Gerätepräferenzen.</p><p id="offlineStatus" class="sub muted">'+esc(offlineStatus)+'</p>');
 
- return '<div class="card settings-menu">'+[['Arbeitszeitmodell','Sollzeiten, Modell und Pausen','model'],['ZA-Konto','Monatssaldo bearbeiten','za'],['CKM','CKM-Einstellungen','ckm'],['Darstellung',({light:'Hell',gray:'Grau',dark:'Dunkel',system:'System'}[theme])+' · '+(palette==='pastel'?'Pastell':'Original'),'appearance'],['Datensicherung & Import','JSON, Wiederherstellung','backup'],['App aktualisieren','Installierte Version '+VERSION,'update']].map(([title,sub,key])=>line(title,sub,'›',"openSettingsSection('"+key+"')")).join('')+'</div><div class="footer">TimeLog '+VERSION+' · PWA · Offline<br>Abrechnungsmodell, keine Lohnverrechnung<br><span id="settingsSync" role="status" aria-live="polite"></span></div>';
+ const entries={model:['Arbeitszeitmodell','Sollzeiten, Modell und Pausen'],za:['ZA-Konto','Monatssaldo bearbeiten'],ckm:['CKM','Stundenlohn und Navigation'],appearance:['Darstellung',({light:'Hell',gray:'Grau',dark:'Dunkel',system:'System'}[theme])+' · '+(palette==='pastel'?'Pastell':'Original')],backup:['Datensicherung & Import','JSON, Wiederherstellung'],update:['App aktualisieren','Installierte Version '+VERSION]};
+ const group=(id,title,keys)=>'<section class="settings-group" aria-label="'+title+'"><h2 class="settings-group-title">'+title+'</h2><div class="card settings-menu" data-settings-group="'+id+'">'+keys.map(key=>line(entries[key][0],entries[key][1],'›',"openSettingsSection('"+key+"')")).join('')+'</div></section>';
+ return '<div class="settings-groups">'+group('app','APP',LAYOUT_DEFAULTS.settingsApp)+group('system','SYSTEM',LAYOUT_DEFAULTS.settingsSystem)+'</div><div class="footer settings-footer">TimeLog '+VERSION+' · PWA<br><span id="settingsSync" role="status" aria-live="polite"></span></div>';
 }
 function ckmShiftLabel(k){return k==='early'?'Früh':'Spät';}
 function ckmMonthName(){return dayDate(ckmMonth+'-01').toLocaleDateString('de-AT',{month:'long',year:'numeric'});}
@@ -1109,7 +1113,7 @@ function previewCkm(){const el=$('ckmPreview');if(!el||!form)return;const st=$('
 const NAV_ICONS={"ckm":"<path d=\"M12 3 5.5 10.5H9L3 18h7v3h4v-3h7l-6-7.5h3.5z\"/>","home":"<path d=\"m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z\"/>","calendar":"<rect x=\"3\" y=\"5\" width=\"18\" height=\"16\" rx=\"2\"/><path d=\"M16 3v4M8 3v4M3 10h18M8 14h2m4 0h2m-8 4h2m4 0h2\"/>","reports":"<path d=\"M3 3v18h18M7 16v-5m5 5V7m5 9V4\"/>","settings":"<circle cx=\"12\" cy=\"12\" r=\"3\"/><path d=\"M9.78 4.73L10.33 2.55L13.67 2.55L14.22 4.73L15.57 5.29L17.51 4.14L19.86 6.49L18.71 8.43L19.27 9.78L21.45 10.33L21.45 13.67L19.27 14.22L18.71 15.57L19.86 17.51L17.51 19.86L15.57 18.71L14.22 19.27L13.67 21.45L10.33 21.45L9.78 19.27L8.43 18.71L6.49 19.86L4.14 17.51L5.29 15.57L4.73 14.22L2.55 13.67L2.55 10.33L4.73 9.78L5.29 8.43L4.14 6.49L6.49 4.14L8.43 5.29z\"/>"};
 function navIcon(p){return '<svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">'+NAV_ICONS[p]+'</svg>';}
 function profileRequired(){return '<p>Für die reguläre Arbeitszeit ist ein privates Arbeitszeitprofil erforderlich. CKM benötigt kein Profil.</p>'+btn('Privates Profil einrichten','openProfile()','full primary');}
-function render(){document.documentElement.classList.remove('home-scroll-locked');cancelLayoutHold(true);if(page==='ckm'&&!ckmVisible)page='home';applyTheme();document.body.dataset.palette=palette;$('nav').dataset.ckmVisible=String(ckmVisible);document.body.classList.toggle('calendar-compact',!!state.model&&page==='calendar');document.body.classList.toggle('home-compact',!!state.model&&page==='home');document.body.classList.toggle('reports-compact',!!state.model&&page==='reports');document.body.classList.toggle('ckm-compact',page==='ckm');const today=localDay(Date.now());$('heading').textContent={home:'Heute',calendar:'Kalender',reports:'Daten',settings:'Settings',ckm:'CKM'}[page];$('subtitle').textContent=page==='home'?today.slice(8,10)+'.'+today.slice(5,7)+'.'+today.slice(2,4):'';$('reportMonth').hidden=!(state.model&&page==='reports');$('reportMonth').innerHTML=state.model&&page==='reports'?monthBar():'';$('main').classList.toggle('month-swipe',!!state.model&&(page==='calendar'||page==='reports'));$('main').innerHTML=(!state.model&&['home','calendar','reports'].includes(page))?'<div class="card"><h2>Privates Arbeitszeitprofil erforderlich</h2><p>Importiere dein privates Profil, damit Sollzeit, Pausen und Abrechnungen korrekt berechnet werden. Die Datei bleibt auf diesem Gerät. CKM kann unabhängig davon über den eigenen Reiter verwendet werden.</p>'+btn('Privates Profil einrichten','openProfile()','full primary')+btn('Monatsimport · Historische Buchungen','openHistory()','full')+btn('Vorhandene JSON-Sicherung importieren','openImport()','full')+btn('Vorhandene Daten sichern',"request({type:'json'})",'full')+'<p id="offlineStatus" class="sub muted">'+esc(offlineStatus)+'</p></div>':({home,calendar,reports,settings,ckm}[page])();prepareLayout();prepareReportFolds();$('nav').innerHTML=navItems().map(([p,t])=>'<button class="'+(page===p?'sel':'')+'" onclick="go(\''+p+'\')">'+navIcon(p)+'<span>'+t+'</span>'+'</button>').join('');document.querySelectorAll('#main button').forEach(b=>{if(/request\(|act\(|discard\(|openManualStart\(|openManualEnd\(|openPauseDays\(/ .test(b.getAttribute('onclick')||''))b.dataset.write='1';});syncUI();live();recordNavGeometry('Render');queueViewportSync();}
+function render(){document.documentElement.classList.remove('home-scroll-locked');cancelLayoutHold(true);if(page==='ckm'&&!ckmVisible){page='home';}applyTheme();document.body.dataset.palette=palette;$('nav').dataset.ckmVisible=String(ckmVisible);document.body.classList.toggle('calendar-compact',!!state.model&&page==='calendar');document.body.classList.toggle('home-compact',!!state.model&&page==='home');document.body.classList.toggle('reports-compact',!!state.model&&page==='reports');document.body.classList.toggle('ckm-compact',page==='ckm');const today=localDay(Date.now());$('heading').textContent={home:'Heute',calendar:'Kalender',reports:'Daten',settings:'Settings',ckm:'CKM'}[page];$('subtitle').textContent=page==='home'?today.slice(8,10)+'.'+today.slice(5,7)+'.'+today.slice(2,4):'';$('reportMonth').hidden=!(state.model&&page==='reports');$('reportMonth').innerHTML=state.model&&page==='reports'?monthBar():'';$('main').classList.toggle('month-swipe',!!state.model&&(page==='calendar'||page==='reports'));$('main').innerHTML=(!state.model&&['home','calendar','reports'].includes(page))?'<div class="card"><h2>Privates Arbeitszeitprofil erforderlich</h2><p>Importiere dein privates Profil, damit Sollzeit, Pausen und Abrechnungen korrekt berechnet werden. Die Datei bleibt auf diesem Gerät. CKM kann unabhängig davon über den eigenen Reiter verwendet werden.</p>'+btn('Privates Profil einrichten','openProfile()','full primary')+btn('Monatsimport · Historische Buchungen','openHistory()','full')+btn('Vorhandene JSON-Sicherung importieren','openImport()','full')+btn('Vorhandene Daten sichern',"request({type:'json'})",'full')+'<p id="offlineStatus" class="sub muted">'+esc(offlineStatus)+'</p></div>':({home,calendar,reports,settings,ckm}[page])();prepareLayout();prepareReportFolds();$('nav').innerHTML=navItems().map(([p,t])=>'<button class="'+(page===p?'sel':'')+'" onclick="go(\''+p+'\')">'+navIcon(p)+'<span>'+t+'</span>'+'</button>').join('');document.querySelectorAll('#main button').forEach(b=>{if(/request\(|act\(|discard\(|openManualStart\(|openManualEnd\(|openPauseDays\(/ .test(b.getAttribute('onclick')||''))b.dataset.write='1';});syncUI();live();recordNavGeometry('Render');queueViewportSync();}
 function field(label,id,type,value,extra=''){return '<label for="'+id+'">'+esc(label)+'</label><input id="'+id+'" type="'+type+'" value="'+esc(value)+'" '+extra+'>';}
 function noteField(note){return '<label for="fNote">Notiz</label><textarea id="fNote" maxlength="1000">'+esc(note)+'</textarea>';}
 function openForm(title,body,kind,id){if(pending)return;form={kind,id};$('overlay').innerHTML='<div class="row dialog-header"><h2>'+esc(title)+'</h2><button class="dialog-close" onclick="closeForm()" aria-label="'+(kind==='manualEnd'?'Abbrechen':'Schließen')+'">'+(kind==='manualEnd'?'Abbrechen':'Schließen')+'</button></div><div class="card">'+body+'<p id="formError" class="error"></p>'+(kind?'<button data-write class="full primary" onclick="submitForm()">'+(kind==='manualStart'?'Arbeit starten':kind==='manualEnd'?'Buchung bestätigen':'Speichern')+'</button>':'')+(id&&['entry','credit','ckmEntry'].includes(kind)?'<button id="deleteButton" data-write class="full danger" onclick="deleteForm()">Löschen</button><div id="deleteConfirm" class="confirmbox hidden"><p>Buchung dauerhaft löschen?</p><button data-write class="full danger" onclick="confirmDelete()">Endgültig löschen</button><button class="full" onclick="cancelDelete()">Abbrechen</button></div>':'')+'</div>';$('overlay').classList.remove('hidden');$('overlay').scrollTop=0;syncUI();}
@@ -1186,13 +1190,14 @@ function backSwipeTarget(){
 }
 // Local presentation preferences only. Canonical order is frozen at 3.0.61.
 const LAYOUT_KEY='timelog.layout.v1';
-const LAYOUT_DEFAULTS=Object.freeze({home:['timer','startpause','weekza','absence','actions'],homeStart:['start','pause'],homeSummary:['week','za'],calendar:['month','day','ckmDay'],reports:['overview','za','billing','absence','chart','annual','weeks'],reportMetrics:['target','actual','diff','credits'],reportBalance:['za','leave'],ckm:['summary','add','table'],ckmMetrics:['hours','wage','tip','total'],settings:['model','za','ckm','appearance','backup','update']});
+const LAYOUT_DEFAULTS=Object.freeze({home:['timer','startpause','weekza','absence','actions'],homeStart:['start','pause'],homeSummary:['week','za'],calendar:['month','day','ckmDay'],reports:['overview','za','billing','absence','chart','annual','weeks'],reportMetrics:['target','actual','diff','credits'],reportBalance:['za','leave'],ckm:['summary','add','table'],ckmMetrics:['hours','wage','tip','total'],settingsApp:['model','za','ckm'],settingsSystem:['appearance','backup','update']});
 let layoutRegions=[],layoutHold=null,layoutBlockTouch=false,layoutClickUntil=0;
 function readLayoutOrder(){
  try{const raw=JSON.parse(localStorage.getItem(LAYOUT_KEY)||'{}');return raw&&typeof raw==='object'&&!Array.isArray(raw)?raw:{};}catch{return {};}
 }
 function layoutOrder(region,raw=readLayoutOrder()){
- const defaults=LAYOUT_DEFAULTS[region]||[],saved=Array.isArray(raw[region])?raw[region]:[];
+ const defaults=LAYOUT_DEFAULTS[region]||[],saved=Array.isArray(raw[region])?raw[region]:((region==='settingsApp'||region==='settingsSystem')&&Array.isArray(raw.settings)?raw.settings:[]);
+ // The old single Settings list is projected into the two new groups, retaining relative order.
  // Add the new annual card before weeks without changing existing relative order.
  if(region==='reports'&&!saved.includes('annual')){
   const order=[...new Set(saved.filter(x=>defaults.includes(x))),...defaults.filter(x=>x!=='annual'&&!saved.includes(x))];
@@ -1206,7 +1211,14 @@ function saveLayoutOrder(region,order){
 }
 function resetLayoutOrder(){
  if(pending||form||updateBusy)return;
- try{localStorage.removeItem(LAYOUT_KEY);}catch{error='Standardanordnung konnte nicht wiederhergestellt werden.';syncUI();return;}
+ try{
+  // Preserve both grouped Settings orders and the legacy single-list fallback.
+  const stored=localStorage.getItem(LAYOUT_KEY);let raw;
+  try{raw=JSON.parse(stored||'{}');}catch{raw={};}
+  const kept={};
+  for(const key of ['settingsApp','settingsSystem','settings'])if(Array.isArray(raw?.[key]))kept[key]=raw[key];
+  if(Object.keys(kept).length)localStorage.setItem(LAYOUT_KEY,JSON.stringify(kept));else localStorage.removeItem(LAYOUT_KEY);
+ }catch{error='Standardanordnung konnte nicht wiederhergestellt werden.';syncUI();return;}
  error='';render();
 }
 function prepareLayout(){
@@ -1232,7 +1244,10 @@ function prepareLayout(){
   const summary=q('.ckm-stats');region('ckm',main,[['summary','Zusammenfassung',summary],['add','Eintrag hinzufügen',children.find(n=>n.matches('button.full'))],['table','CKM-Tabelle',q('.ckm-card')]]);
   grid('ckmMetrics',summary,[['hours','Stunden'],['wage','Gehalt'],['tip','Trinkgeld'],['total','Gesamtverdienst']]);
  }else if(page==='settings'&&!settingsSection){
-  const menu=q('.settings-menu');region('settings',menu,LAYOUT_DEFAULTS.settings.map(key=>[key,{model:'Arbeitszeitmodell',za:'ZA-Konto',ckm:'CKM',appearance:'Darstellung',backup:'Datensicherung & Import',update:'App aktualisieren'}[key],menu?.querySelector('button[onclick="openSettingsSection(\''+key+'\')"]')]));
+  const labels={model:'Arbeitszeitmodell',za:'ZA-Konto',ckm:'CKM',appearance:'Darstellung',backup:'Datensicherung & Import',update:'App aktualisieren'};
+  for(const [id,key] of [['settingsApp','app'],['settingsSystem','system']]){
+   const menu=q('.settings-menu[data-settings-group="'+key+'"]');region(id,menu,LAYOUT_DEFAULTS[id].map(k=>[k,labels[k],menu?.querySelector('button[onclick="openSettingsSection(\''+k+'\')"]')]));
+  }
  }
 }
 // Independent local display preference; never changes the time ledger or card order.
@@ -1578,27 +1593,7 @@ async function checkAppUpdate(){
  finally{updateBusy=false;showUpdateStatus(updateStatus);}
 }
 async function offlineSetup(){try{assert('serviceWorker' in navigator,'Offline-Funktion benötigt HTTPS.');await navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'});await Promise.race([navigator.serviceWorker.ready,new Promise((_,reject)=>setTimeout(()=>reject(new Error('Offline-Installation noch nicht abgeschlossen; bitte online neu öffnen.')),15000))]);offlineStatus='Offline-Dateien installiert. Offline-Start nach Schließen testen.';if(navigator.storage&&navigator.storage.persist){const yes=await navigator.storage.persist().catch(()=>false);offlineStatus+=' Dauerhafter Speicher: '+(yes?'gewährt':'nicht bestätigt')+'.';}}catch(e){offlineStatus='Offline-Installation nicht bestätigt: '+String(e.message||e);}if($('offlineStatus'))$('offlineStatus').textContent=offlineStatus;}
-// A retained PWA document can resume without a fresh init. Only a real
-// hidden/visible cycle (or persisted pageshow) requests a Home reset.
-function setupHomeResume(){
- let wasHidden=document.hidden;
- const resume=()=>{
-  if(document.hidden||!db||pending||form||updateBusy||error)return;
-  if(!$('overlay').classList.contains('hidden'))return;
-  // Preserve inline inputs and the completed update's restart instructions.
-  if(document.activeElement?.matches('input,textarea,select,[contenteditable="true"]'))return;
-  if(page==='settings'&&settingsSection==='update'&&/^Version \d+\.\d+\.\d+ ist (?:bereit|vollständig vorbereitet)\./.test(updateStatus))return;
-  go('home');
- };
- document.addEventListener('visibilitychange',()=>{
-  if(document.hidden){wasHidden=true;return;}
-  if(!wasHidden)return;
-  wasHidden=false;resume();
- });
- window.addEventListener('pageshow',event=>{
-  if(event.persisted&&!document.hidden){wasHidden=false;resume();}
- });
-}
+// A retained PWA document stays on its current tab and preserves open forms on resume.
 // Two foreground phases in the chosen order; positions remain fixed. Keep the startup readiness gate.
 function minimumStartupDisplay(){
  splashSettings=readSplashSettings();
@@ -1635,5 +1630,5 @@ function finishStartupSplash(immediate=false){
  splash.addEventListener('transitionend',event=>{if(event.target===splash&&event.propertyName==='opacity')splash.remove();});
  setTimeout(()=>splash.remove(),fade+100);
 }
-async function init(){const minimum=minimumStartupDisplay();let failed=false;try{applyTheme();setupSystemTheme();db=await openDB();const loaded=await readState();state=loaded||emptyState();saved=state.revision;status='Lokal gespeichert';render();setupNavViewport();setupLayoutDrag();setupBackSwipe();setupMonthSwipe();setupNavSwipe();setupHomeResume();setInterval(live,250);offlineSetup();await minimum.promise;}catch(e){failed=true;if(db)db.close();db=null;status='Speicher nicht verfügbar';error=String(e.message||e);$('heading').textContent='Speicherfehler';$('main').textContent='Es wird nichts überschrieben. Bitte App erneut öffnen.';syncUI();}finally{minimum.cancel();finishStartupSplash(failed);}}
+async function init(){const minimum=minimumStartupDisplay();let failed=false;try{applyTheme();setupSystemTheme();db=await openDB();const loaded=await readState();state=loaded||emptyState();saved=state.revision;status='Lokal gespeichert';page='home';settingsSection='';render();setupNavViewport();setupLayoutDrag();setupBackSwipe();setupMonthSwipe();setupNavSwipe();setInterval(live,250);offlineSetup();await minimum.promise;}catch(e){failed=true;if(db)db.close();db=null;status='Speicher nicht verfügbar';error=String(e.message||e);$('heading').textContent='Speicherfehler';$('main').textContent='Es wird nichts überschrieben. Bitte App erneut öffnen.';syncUI();}finally{minimum.cancel();finishStartupSplash(failed);}}
 init();
