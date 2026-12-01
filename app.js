@@ -1,7 +1,7 @@
 
 // TimeLog 3.0.50 — offline PWA; model parameters are imported locally.
 
-const VERSION = '3.0.104';
+const VERSION = '3.0.105';
 const MIN = 60000;
 function emptyState() { return {schema:1, revision:0, active:null, entries:[], credits:[], openings:{}}; }
 function assert(ok, message) { if (!ok) throw new Error(message); }
@@ -568,7 +568,7 @@ function readNavGeometry(stage){
   scrollY:n(window.scrollY),documentHeight:n(root.scrollHeight),bodyMinHeight:bodyCss.minHeight,
   nav:{top:n(r.top),bottom:n(r.bottom),height:n(r.height),position:css.position,cssTop:css.top,cssBottom:css.bottom,paddingBottom:css.paddingBottom},
   gaps:{inner:n(innerHeight-r.bottom),visual:vv?n(vv.height+vv.offsetTop-r.bottom):null,screen:n(screen.height-r.bottom)},
-  anchor:{height:root.style.getPropertyValue('--visible-height'),top:root.style.getPropertyValue('--visible-nav-top'),bottom:root.style.getPropertyValue('--visible-nav-bottom')},scrollPolicy:{stable:root.classList.contains('nav-stable-scroll'),reserve:root.classList.contains('nav-startup-reserve'),rootOverflow:getComputedStyle(root).overflowY,bodyOverflow:bodyCss.overflowY}};
+  anchor:{height:root.style.getPropertyValue('--visible-height'),top:root.style.getPropertyValue('--visible-nav-top'),bottom:root.style.getPropertyValue('--visible-nav-bottom')},scrollPolicy:{stable:root.classList.contains('nav-stable-scroll'),floor:root.style.getPropertyValue('--standalone-scroll-floor'),scrollRange:n(Math.max(0,root.scrollHeight-root.clientHeight)),rootOverflow:getComputedStyle(root).overflowY,bodyOverflow:bodyCss.overflowY}};
 }
 function recordNavGeometry(stage){
  try{const sample=readNavGeometry(stage);if(!sample)return;
@@ -582,7 +582,7 @@ function captureFirstNavTouch(){
 }
 function navDiagnosticReport(){
  recordNavGeometry('Bericht vor Dialog');
- return JSON.stringify({version:VERSION,unit:'CSS-px',startup:navTraceFirst,firstInteraction:navFirstTouch,lastShortViewport:navLastShortViewport,startupReserveAttempts:navRecoveryAttempts,startupReserve:navRecoveryTrace,recent:navTraceRecent,lastUpdate:readUpdateNavTrace()},null,2);
+ return JSON.stringify({version:VERSION,unit:'CSS-px',startup:navTraceFirst,firstInteraction:navFirstTouch,lastShortViewport:navLastShortViewport,recent:navTraceRecent,lastUpdate:readUpdateNavTrace()},null,2);
 }
 function openNavDiagnostic(){
  if(pending||form||updateBusy)return;
@@ -642,67 +642,31 @@ function watchNavViewport(){
  const h=parseFloat(document.documentElement.style.getPropertyValue('--visible-height'));
  if(!Number.isFinite(h)||Math.abs(h-height)>1||Math.abs(nav.getBoundingClientRect().bottom-(offset+height))>1){recordNavGeometry('Viewport-Wächter: Abweichung');queueViewportSync();}
 }
-// iPhone standalone: keep document scrolling independent of the reported visual height.
-// A temporary, genuinely scrollable document imitates the observed Reports layout change.
-// Never assign screen.height to the nav, scroll programmatically, or change user data.
-let navRecoveryAttempts=0,navRecoveryActive=false,navRecoveryInteracted=false,navRecoveryTimers=[],navRecoveryEnd=0,navRecoverySample=0;
-const navRecoveryTrace=[];
+// Keep short and long tabs in the same root-scroll layout in an installed iPhone PWA.
+// A document floor is NOT a navigation position: the latter always uses visualViewport.
 function setupStableNavScroll(){
- const stable=/iPhone|iPod/.test(navigator.userAgent)&&(!!navigator.standalone||window.matchMedia('(display-mode: standalone)').matches);
- document.documentElement.classList.toggle('nav-stable-scroll',stable);
- if(stable)document.documentElement.classList.remove('home-scroll-locked','report-scroll-locked');
-}
-function recordStartupNavRecovery(stage){
- recordNavGeometry(stage);
- try{const g=readNavGeometry(stage);if(g&&navRecoveryTrace.length<4)navRecoveryTrace.push(g);}catch{/* Diagnostics only. */}
-}
-function startupNavRecoveryEligible(){
- const vv=window.visualViewport;
- if(navRecoveryInteracted||navRecoveryAttempts>=1||document.hidden||page!=='home'||form||pending||updateBusy||window.scrollY!==0)return false;
- if(document.activeElement?.matches('input,textarea,select,[contenteditable="true"]'))return false;
- if(!document.documentElement.classList.contains('nav-stable-scroll')||!vv)return false;
- if(Math.abs(vv.scale-1)>.01||Math.abs(vv.offsetTop)>1||Math.abs(vv.offsetLeft)>1||screen.height<=screen.width||Math.abs(vv.width-screen.width)>2)return false;
- const gap=screen.height-vv.height,nav=$('nav');
- return Number.isFinite(gap)&&gap>=40&&gap<=90&&Math.abs(innerHeight-vv.height)<=2&&nav&&nav.offsetHeight>0&&parseFloat(getComputedStyle(nav).paddingBottom)>=20;
-}
-function stopStartupNavRecovery(stage){
- clearTimeout(navRecoveryEnd);clearTimeout(navRecoverySample);navRecoveryEnd=navRecoverySample=0;
- if(!navRecoveryActive)return;
- navRecoveryActive=false;
- document.documentElement.classList.remove('nav-startup-reserve');
- recordStartupNavRecovery(stage);queueViewportSync();
-}
-function tryStartupNavRecovery(){
- if(navRecoveryActive||!startupNavRecoveryEligible())return;
- navRecoveryAttempts++;navRecoveryActive=true;
  const root=document.documentElement;
- recordStartupNavRecovery('Start-Scrollreserve vorher');
- root.classList.add('nav-startup-reserve');
- void root.scrollHeight;
- recordStartupNavRecovery('Start-Scrollreserve aktiv');
- navRecoverySample=setTimeout(()=>{if(navRecoveryActive)recordStartupNavRecovery('Start-Scrollreserve Zwischenmessung');},120);
- navRecoveryEnd=setTimeout(()=>stopStartupNavRecovery('Start-Scrollreserve entfernt'),300);
-}
-function scheduleStartupNavRecovery(delay){
- if(navRecoveryInteracted||navRecoveryAttempts>=1)return;
- navRecoveryTimers.push(setTimeout(tryStartupNavRecovery,delay));
-}
-function cancelStartupNavRecovery(){
- navRecoveryInteracted=true;navRecoveryTimers.forEach(clearTimeout);navRecoveryTimers=[];
- stopStartupNavRecovery('Start-Scrollreserve abgebrochen');
+ const stable=/iPhone|iPod/.test(navigator.userAgent)&&(!!navigator.standalone||window.matchMedia('(display-mode: standalone)').matches);
+ root.classList.toggle('nav-stable-scroll',stable);
+ if(stable)root.classList.remove('home-scroll-locked','report-scroll-locked');
+ const width=screen.width,height=screen.height;
+ // Portrait full-width window only; do not infer fullscreen from a browser tab or zoom.
+ const valid=stable&&Number.isFinite(width)&&Number.isFinite(height)&&width>=280&&height>width&&height<=1600&&Math.abs(root.clientWidth-width)<=2;
+ const floor=valid?Math.ceil(height+2)+'px':'';
+ if(root.style.getPropertyValue('--standalone-scroll-floor')!==floor){
+  if(floor)root.style.setProperty('--standalone-scroll-floor',floor);
+  else root.style.removeProperty('--standalone-scroll-floor');
+ }
 }
 function setupNavViewport(){
  document.addEventListener('touchstart',captureFirstNavTouch,{capture:true,passive:true});
  document.addEventListener('pointerdown',captureFirstNavTouch,{capture:true,passive:true});
- for(const event of ['touchstart','pointerdown','keydown','wheel'])document.addEventListener(event,cancelStartupNavRecovery,{capture:true,passive:true});
- document.addEventListener('visibilitychange',()=>{if(document.hidden)cancelStartupNavRecovery();});
- scheduleStartupNavRecovery(120);scheduleStartupNavRecovery(500);
  recordNavGeometry('Start');
- window.addEventListener('resize',queueViewportSync);
+ window.addEventListener('resize',()=>{setupStableNavScroll();queueViewportSync();});
  window.addEventListener('pageshow',settleNavViewport);
  window.addEventListener('focus',settleNavViewport);
  document.addEventListener('focusout',settleNavViewport);
- window.addEventListener('orientationchange',settleNavViewport);
+ window.addEventListener('orientationchange',()=>{setupStableNavScroll();settleNavViewport();});
  window.addEventListener('scroll',watchNavViewport,{passive:true});
  setInterval(watchNavViewport,1000);
  document.addEventListener('visibilitychange',()=>{if(!document.hidden)settleNavViewport();});
@@ -1165,7 +1129,7 @@ function previewCkm(){const el=$('ckmPreview');if(!el||!form)return;const st=$('
 const NAV_ICONS={"ckm":"<path d=\"M12 3 5.5 10.5H9L3 18h7v3h4v-3h7l-6-7.5h3.5z\"/>","home":"<path d=\"m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z\"/>","calendar":"<rect x=\"3\" y=\"5\" width=\"18\" height=\"16\" rx=\"2\"/><path d=\"M16 3v4M8 3v4M3 10h18M8 14h2m4 0h2m-8 4h2m4 0h2\"/>","reports":"<path d=\"M3 3v18h18M7 16v-5m5 5V7m5 9V4\"/>","settings":"<circle cx=\"12\" cy=\"12\" r=\"3\"/><path d=\"M9.78 4.73L10.33 2.55L13.67 2.55L14.22 4.73L15.57 5.29L17.51 4.14L19.86 6.49L18.71 8.43L19.27 9.78L21.45 10.33L21.45 13.67L19.27 14.22L18.71 15.57L19.86 17.51L17.51 19.86L15.57 18.71L14.22 19.27L13.67 21.45L10.33 21.45L9.78 19.27L8.43 18.71L6.49 19.86L4.14 17.51L5.29 15.57L4.73 14.22L2.55 13.67L2.55 10.33L4.73 9.78L5.29 8.43L4.14 6.49L6.49 4.14L8.43 5.29z\"/>"};
 function navIcon(p){return '<svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">'+NAV_ICONS[p]+'</svg>';}
 function profileRequired(){return '<p>Für die reguläre Arbeitszeit ist ein privates Arbeitszeitprofil erforderlich. CKM benötigt kein Profil.</p>'+btn('Privates Profil einrichten','openProfile()','full primary');}
-function render(){if(navRecoveryActive)stopStartupNavRecovery('Start-Scrollreserve abgebrochen');document.documentElement.classList.remove('home-scroll-locked');cancelLayoutHold(true);if(page==='ckm'&&!ckmVisible){page='home';}applyTheme();document.body.dataset.palette=palette;$('nav').dataset.ckmVisible=String(ckmVisible);document.body.classList.toggle('calendar-compact',!!state.model&&page==='calendar');document.body.classList.toggle('home-compact',!!state.model&&page==='home');document.body.classList.toggle('reports-compact',!!state.model&&page==='reports');document.body.classList.toggle('ckm-compact',page==='ckm');const today=localDay(Date.now());$('heading').textContent={home:'Heute',calendar:'Kalender',reports:'Daten',settings:'Settings',ckm:'CKM'}[page];$('subtitle').textContent=page==='home'?today.slice(8,10)+'.'+today.slice(5,7)+'.'+today.slice(2,4):'';$('reportMonth').hidden=!(state.model&&page==='reports');$('reportMonth').innerHTML=state.model&&page==='reports'?monthBar():'';$('main').classList.toggle('month-swipe',!!state.model&&(page==='calendar'||page==='reports'));$('main').innerHTML=(!state.model&&['home','calendar','reports'].includes(page))?'<div class="card"><h2>Privates Arbeitszeitprofil erforderlich</h2><p>Importiere dein privates Profil, damit Sollzeit, Pausen und Abrechnungen korrekt berechnet werden. Die Datei bleibt auf diesem Gerät. CKM kann unabhängig davon über den eigenen Reiter verwendet werden.</p>'+btn('Privates Profil einrichten','openProfile()','full primary')+btn('Monatsimport · Historische Buchungen','openHistory()','full')+btn('Vorhandene JSON-Sicherung importieren','openImport()','full')+btn('Vorhandene Daten sichern',"request({type:'json'})",'full')+'<p id="offlineStatus" class="sub muted">'+esc(offlineStatus)+'</p></div>':({home,calendar,reports,settings,ckm}[page])();prepareLayout();prepareReportFolds();$('nav').innerHTML=navItems().map(([p,t])=>'<button class="'+(page===p?'sel':'')+'" onclick="go(\''+p+'\')">'+navIcon(p)+'<span>'+t+'</span>'+'</button>').join('');document.querySelectorAll('#main button').forEach(b=>{if(/request\(|act\(|discard\(|openManualStart\(|openManualEnd\(|openPauseDays\(/ .test(b.getAttribute('onclick')||''))b.dataset.write='1';});syncUI();live();recordNavGeometry('Render');queueViewportSync();}
+function render(){document.documentElement.classList.remove('home-scroll-locked');cancelLayoutHold(true);if(page==='ckm'&&!ckmVisible){page='home';}applyTheme();document.body.dataset.palette=palette;$('nav').dataset.ckmVisible=String(ckmVisible);document.body.classList.toggle('calendar-compact',!!state.model&&page==='calendar');document.body.classList.toggle('home-compact',!!state.model&&page==='home');document.body.classList.toggle('reports-compact',!!state.model&&page==='reports');document.body.classList.toggle('ckm-compact',page==='ckm');const today=localDay(Date.now());$('heading').textContent={home:'Heute',calendar:'Kalender',reports:'Daten',settings:'Settings',ckm:'CKM'}[page];$('subtitle').textContent=page==='home'?today.slice(8,10)+'.'+today.slice(5,7)+'.'+today.slice(2,4):'';$('reportMonth').hidden=!(state.model&&page==='reports');$('reportMonth').innerHTML=state.model&&page==='reports'?monthBar():'';$('main').classList.toggle('month-swipe',!!state.model&&(page==='calendar'||page==='reports'));$('main').innerHTML=(!state.model&&['home','calendar','reports'].includes(page))?'<div class="card"><h2>Privates Arbeitszeitprofil erforderlich</h2><p>Importiere dein privates Profil, damit Sollzeit, Pausen und Abrechnungen korrekt berechnet werden. Die Datei bleibt auf diesem Gerät. CKM kann unabhängig davon über den eigenen Reiter verwendet werden.</p>'+btn('Privates Profil einrichten','openProfile()','full primary')+btn('Monatsimport · Historische Buchungen','openHistory()','full')+btn('Vorhandene JSON-Sicherung importieren','openImport()','full')+btn('Vorhandene Daten sichern',"request({type:'json'})",'full')+'<p id="offlineStatus" class="sub muted">'+esc(offlineStatus)+'</p></div>':({home,calendar,reports,settings,ckm}[page])();prepareLayout();prepareReportFolds();$('nav').innerHTML=navItems().map(([p,t])=>'<button class="'+(page===p?'sel':'')+'" onclick="go(\''+p+'\')">'+navIcon(p)+'<span>'+t+'</span>'+'</button>').join('');document.querySelectorAll('#main button').forEach(b=>{if(/request\(|act\(|discard\(|openManualStart\(|openManualEnd\(|openPauseDays\(/ .test(b.getAttribute('onclick')||''))b.dataset.write='1';});syncUI();live();recordNavGeometry('Render');queueViewportSync();}
 function field(label,id,type,value,extra=''){return '<label for="'+id+'">'+esc(label)+'</label><input id="'+id+'" type="'+type+'" value="'+esc(value)+'" '+extra+'>';}
 function noteField(note){return '<label for="fNote">Notiz</label><textarea id="fNote" maxlength="1000">'+esc(note)+'</textarea>';}
 function openForm(title,body,kind,id){if(pending)return;form={kind,id};$('overlay').innerHTML='<div class="row dialog-header"><h2>'+esc(title)+'</h2><button class="dialog-close" onclick="closeForm()" aria-label="'+(kind==='manualEnd'?'Abbrechen':'Schließen')+'">'+(kind==='manualEnd'?'Abbrechen':'Schließen')+'</button></div><div class="card">'+body+'<p id="formError" class="error"></p>'+(kind?'<button data-write class="full primary" onclick="submitForm()">'+(kind==='manualStart'?'Arbeit starten':kind==='manualEnd'?'Buchung bestätigen':'Speichern')+'</button>':'')+(id&&['entry','credit','ckmEntry'].includes(kind)?'<button id="deleteButton" data-write class="full danger" onclick="deleteForm()">Löschen</button><div id="deleteConfirm" class="confirmbox hidden"><p>Buchung dauerhaft löschen?</p><button data-write class="full danger" onclick="confirmDelete()">Endgültig löschen</button><button class="full" onclick="cancelDelete()">Abbrechen</button></div>':'')+'</div>';$('overlay').classList.remove('hidden');$('overlay').scrollTop=0;syncUI();}
@@ -1318,9 +1282,8 @@ function readReportFolds(){
 function updateHomeScroll(navTop){
  const root=document.documentElement,main=$('main'),home=page==='home'&&!!state.model;
  if(!home){root.classList.remove('home-scroll-locked');root.classList.remove('home-forecast-inline');return;}
- if(navRecoveryActive)return;
  const visible=Math.max(root.clientHeight,parseFloat(root.style.getPropertyValue('--visible-height'))||0)+1;
- const fitsNow=()=>{const bottom=main.getBoundingClientRect().bottom+window.scrollY+8;return Number.isFinite(navTop)&&bottom<=navTop+.5&&root.scrollHeight<=visible;};
+ const fitsNow=()=>{const bottom=main.getBoundingClientRect().bottom+window.scrollY+8;return Number.isFinite(navTop)&&bottom<=navTop+.5&&(root.classList.contains('nav-stable-scroll')||root.scrollHeight<=visible);};
  const forecast=main.querySelector('#workForecast');let showForecast=false;
  root.classList.remove('home-forecast-inline');
  if(forecast&&!forecast.hidden){root.classList.add('home-forecast-inline');if(fitsNow())showForecast=true;else root.classList.remove('home-forecast-inline');}
@@ -1685,5 +1648,5 @@ function finishStartupSplash(immediate=false){
  splash.addEventListener('transitionend',event=>{if(event.target===splash&&event.propertyName==='opacity')splash.remove();});
  setTimeout(()=>splash.remove(),fade+100);
 }
-async function init(){const minimum=minimumStartupDisplay();let failed=false;try{applyTheme();setupSystemTheme();db=await openDB();const loaded=await readState();state=loaded||emptyState();saved=state.revision;status='Lokal gespeichert';page='home';settingsSection='';setupStableNavScroll();render();setupNavViewport();setupLayoutDrag();setupBackSwipe();setupMonthSwipe();setupNavSwipe();setInterval(live,250);offlineSetup();await minimum.promise;}catch(e){failed=true;if(db)db.close();db=null;status='Speicher nicht verfügbar';error=String(e.message||e);$('heading').textContent='Speicherfehler';$('main').textContent='Es wird nichts überschrieben. Bitte App erneut öffnen.';syncUI();}finally{minimum.cancel();finishStartupSplash(failed);if(!failed)scheduleStartupNavRecovery(($('startup-splash')?splashSettings.exitFadeMs+100:0)+180);}}
+async function init(){const minimum=minimumStartupDisplay();let failed=false;try{applyTheme();setupSystemTheme();db=await openDB();const loaded=await readState();state=loaded||emptyState();saved=state.revision;status='Lokal gespeichert';page='home';settingsSection='';setupStableNavScroll();render();setupNavViewport();setupLayoutDrag();setupBackSwipe();setupMonthSwipe();setupNavSwipe();setInterval(live,250);offlineSetup();await minimum.promise;}catch(e){failed=true;if(db)db.close();db=null;status='Speicher nicht verfügbar';error=String(e.message||e);$('heading').textContent='Speicherfehler';$('main').textContent='Es wird nichts überschrieben. Bitte App erneut öffnen.';syncUI();}finally{minimum.cancel();finishStartupSplash(failed);}}
 init();
