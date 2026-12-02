@@ -1,7 +1,7 @@
 
 // TimeLog 3.0.50 — offline PWA; model parameters are imported locally.
 
-const VERSION = '3.0.108';
+const VERSION = '3.1.0';
 const MIN = 60000;
 function emptyState() { return {schema:1, revision:0, active:null, entries:[], credits:[], openings:{}}; }
 function assert(ok, message) { if (!ok) throw new Error(message); }
@@ -710,6 +710,7 @@ function metric(label,value,detail='',cls=''){return '<div class="card"><div cla
 function btn(text,action,cls=''){return '<button class="'+cls+'" onclick="'+esc(action)+'">'+esc(text)+'</button>';}
 function line(title,sub,right,action,edit=false){return '<button class="listrow'+(edit?' entry-edit':'')+'"'+(edit?' aria-label="'+esc(title+' · '+sub+' · Bearbeiten')+'"':'')+' onclick="'+esc(action)+'"><span>'+esc(title)+'<small>'+esc(sub)+'</small></span><span>'+esc(right||'›')+(edit?'<svg class="entry-pencil" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m14 5 5 5M4 20l5-1L20 8a2.8 2.8 0 0 0-4-4L5 15z"/></svg>':'')+'</span></button>';}
 function go(p){
+ cancelTabSlide();
  const next=validMainTab(p);
  // Re-entering either month-based tab starts at the current local month.
  // Re-rendering the same tab or closing a dialog must preserve its selection.
@@ -735,7 +736,7 @@ function restoreMonthScroll(view){
 function shiftMonth(n){const view=captureMonthScroll();let [y,m]=month.split('-').map(Number);month=localDay(new Date(y,m-1+n,1,12).getTime()).slice(0,7);selected=month===localDay(Date.now()).slice(0,7)?localDay(Date.now()):month+'-01';render();restoreMonthScroll(view);}
 
 function calendarWeekendControl(){return '<button class="weekendtoggle month-weekends" aria-label="'+(showWeekends?'Wochenenden ausblenden':'Wochenenden einblenden')+'" title="'+(showWeekends?'Wochenenden ausblenden':'Wochenenden einblenden')+'" onclick="toggleWeekends()">'+(showWeekends?'5 Tage':'7 Tage')+'</button>';}
-function monthBar(){return '<div class="month month-gesture"><strong aria-live="polite">'+esc(monthName())+'</strong>'+(page==='calendar'?calendarWeekendControl():'')+'</div>'+(page==='calendar'?'<p class="swipe-hint">Monat wechseln: nach links oder rechts wischen</p>':'');}
+function monthBar(){return '<div class="month month-gesture"><strong aria-live="polite">'+esc(monthName())+'</strong>'+(page==='calendar'?calendarWeekendControl():'')+'</div>'+(page==='calendar'?'<p class="swipe-hint">Monat wechseln: über die Monatsleiste wischen</p>':'');}
 function request(action){if(pending||!db)return;error='';pending={seq:++seq,action};status='Speicherung ausstehend …';syncUI();processRequest(pending);}
 // The reset display is local UI state only; do not change completed bookings.
 const RESET_PROGRESS_KEY='timelog.resetProgress.v1';
@@ -1177,10 +1178,10 @@ function previewCkm(){const el=$('ckmPreview');if(!el||!form)return;const st=$('
 const NAV_ICONS={"ckm":"<path d=\"M12 3 5.5 10.5H9L3 18h7v3h4v-3h7l-6-7.5h3.5z\"/>","home":"<path d=\"m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z\"/>","calendar":"<rect x=\"3\" y=\"5\" width=\"18\" height=\"16\" rx=\"2\"/><path d=\"M16 3v4M8 3v4M3 10h18M8 14h2m4 0h2m-8 4h2m4 0h2\"/>","reports":"<path d=\"M3 3v18h18M7 16v-5m5 5V7m5 9V4\"/>","settings":"<circle cx=\"12\" cy=\"12\" r=\"3\"/><path d=\"M9.78 4.73L10.33 2.55L13.67 2.55L14.22 4.73L15.57 5.29L17.51 4.14L19.86 6.49L18.71 8.43L19.27 9.78L21.45 10.33L21.45 13.67L19.27 14.22L18.71 15.57L19.86 17.51L17.51 19.86L15.57 18.71L14.22 19.27L13.67 21.45L10.33 21.45L9.78 19.27L8.43 18.71L6.49 19.86L4.14 17.51L5.29 15.57L4.73 14.22L2.55 13.67L2.55 10.33L4.73 9.78L5.29 8.43L4.14 6.49L6.49 4.14L8.43 5.29z\"/>"};
 function navIcon(p){return '<svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">'+NAV_ICONS[p]+'</svg>';}
 function profileRequired(){return '<p>Für die reguläre Arbeitszeit ist ein privates Arbeitszeitprofil erforderlich. CKM benötigt kein Profil.</p>'+btn('Privates Profil einrichten','openProfile()','full primary');}
-function render(){document.documentElement.classList.remove('home-scroll-locked');cancelLayoutHold(true);if(page==='ckm'&&!ckmVisible){page='home';}applyTheme();document.body.dataset.palette=palette;$('nav').dataset.ckmVisible=String(ckmVisible);document.body.classList.toggle('calendar-compact',!!state.model&&page==='calendar');document.body.classList.toggle('home-compact',!!state.model&&page==='home');document.body.classList.toggle('reports-compact',!!state.model&&page==='reports');document.body.classList.toggle('ckm-compact',page==='ckm');const today=localDay(Date.now());$('heading').textContent={home:'Heute',calendar:'Kalender',reports:'Daten',settings:'Settings',ckm:'CKM'}[page];$('subtitle').textContent=page==='home'?today.slice(8,10)+'.'+today.slice(5,7)+'.'+today.slice(2,4):'';$('reportMonth').hidden=!(state.model&&page==='reports');$('reportMonth').innerHTML=state.model&&page==='reports'?monthBar():'';$('main').classList.toggle('month-swipe',!!state.model&&(page==='calendar'||page==='reports'));$('main').innerHTML=(!state.model&&['home','calendar','reports'].includes(page))?'<div class="card"><h2>Privates Arbeitszeitprofil erforderlich</h2><p>Importiere dein privates Profil, damit Sollzeit, Pausen und Abrechnungen korrekt berechnet werden. Die Datei bleibt auf diesem Gerät. CKM kann unabhängig davon über den eigenen Reiter verwendet werden.</p>'+btn('Privates Profil einrichten','openProfile()','full primary')+btn('Monatsimport · Historische Buchungen','openHistory()','full')+btn('Vorhandene JSON-Sicherung importieren','openImport()','full')+btn('Vorhandene Daten sichern',"request({type:'json'})",'full')+'<p id="offlineStatus" class="sub muted">'+esc(offlineStatus)+'</p></div>':({home,calendar,reports,settings,ckm}[page])();prepareLayout();prepareReportFolds();$('nav').innerHTML=navItems().map(([p,t])=>'<button class="'+(page===p?'sel':'')+'" onclick="go(\''+p+'\')">'+navIcon(p)+'<span>'+t+'</span>'+'</button>').join('');document.querySelectorAll('#main button').forEach(b=>{if(/request\(|act\(|discard\(|openManualStart\(|openManualEnd\(|openPauseDays\(/ .test(b.getAttribute('onclick')||''))b.dataset.write='1';});syncUI();live();recordNavGeometry('Render');queueViewportSync();}
+function render(){cancelTabSlide();document.documentElement.classList.remove('home-scroll-locked');cancelLayoutHold(true);if(page==='ckm'&&!ckmVisible){page='home';}applyTheme();document.body.dataset.palette=palette;$('nav').dataset.ckmVisible=String(ckmVisible);document.body.classList.toggle('calendar-compact',!!state.model&&page==='calendar');document.body.classList.toggle('home-compact',!!state.model&&page==='home');document.body.classList.toggle('reports-compact',!!state.model&&page==='reports');document.body.classList.toggle('ckm-compact',page==='ckm');const today=localDay(Date.now());$('heading').textContent={home:'Heute',calendar:'Kalender',reports:'Daten',settings:'Settings',ckm:'CKM'}[page];$('subtitle').textContent=page==='home'?today.slice(8,10)+'.'+today.slice(5,7)+'.'+today.slice(2,4):'';$('reportMonth').hidden=!(state.model&&page==='reports');$('reportMonth').innerHTML=state.model&&page==='reports'?monthBar():'';$('main').classList.toggle('month-swipe',!!state.model&&(page==='calendar'||page==='reports'));$('main').innerHTML=(!state.model&&['home','calendar','reports'].includes(page))?'<div class="card"><h2>Privates Arbeitszeitprofil erforderlich</h2><p>Importiere dein privates Profil, damit Sollzeit, Pausen und Abrechnungen korrekt berechnet werden. Die Datei bleibt auf diesem Gerät. CKM kann unabhängig davon über den eigenen Reiter verwendet werden.</p>'+btn('Privates Profil einrichten','openProfile()','full primary')+btn('Monatsimport · Historische Buchungen','openHistory()','full')+btn('Vorhandene JSON-Sicherung importieren','openImport()','full')+btn('Vorhandene Daten sichern',"request({type:'json'})",'full')+'<p id="offlineStatus" class="sub muted">'+esc(offlineStatus)+'</p></div>':({home,calendar,reports,settings,ckm}[page])();prepareLayout();prepareReportFolds();$('nav').innerHTML=navItems().map(([p,t])=>'<button class="'+(page===p?'sel':'')+'" onclick="go(\''+p+'\')">'+navIcon(p)+'<span>'+t+'</span>'+'</button>').join('');document.querySelectorAll('#main button').forEach(b=>{if(/request\(|act\(|discard\(|openManualStart\(|openManualEnd\(|openPauseDays\(/ .test(b.getAttribute('onclick')||''))b.dataset.write='1';});syncUI();live();recordNavGeometry('Render');queueViewportSync();}
 function field(label,id,type,value,extra=''){return '<label for="'+id+'">'+esc(label)+'</label><input id="'+id+'" type="'+type+'" value="'+esc(value)+'" '+extra+'>';}
 function noteField(note){return '<label for="fNote">Notiz</label><textarea id="fNote" maxlength="1000">'+esc(note)+'</textarea>';}
-function openForm(title,body,kind,id){if(pending)return;form={kind,id};$('overlay').innerHTML='<div class="row dialog-header"><h2>'+esc(title)+'</h2><button class="dialog-close" onclick="closeForm()" aria-label="'+(kind==='manualEnd'?'Abbrechen':'Schließen')+'">'+(kind==='manualEnd'?'Abbrechen':'Schließen')+'</button></div><div class="card">'+body+'<p id="formError" class="error"></p>'+(kind?'<button data-write class="full primary" onclick="submitForm()">'+(kind==='manualStart'?'Arbeit starten':kind==='manualEnd'?'Buchung bestätigen':'Speichern')+'</button>':'')+(id&&['entry','credit','ckmEntry'].includes(kind)?'<button id="deleteButton" data-write class="full danger" onclick="deleteForm()">Löschen</button><div id="deleteConfirm" class="confirmbox hidden"><p>Buchung dauerhaft löschen?</p><button data-write class="full danger" onclick="confirmDelete()">Endgültig löschen</button><button class="full" onclick="cancelDelete()">Abbrechen</button></div>':'')+'</div>';$('overlay').classList.remove('hidden');$('overlay').scrollTop=0;syncUI();}
+function openForm(title,body,kind,id){if(pending)return;cancelTabSlide();form={kind,id};$('overlay').innerHTML='<div class="row dialog-header"><h2>'+esc(title)+'</h2><button class="dialog-close" onclick="closeForm()" aria-label="'+(kind==='manualEnd'?'Abbrechen':'Schließen')+'">'+(kind==='manualEnd'?'Abbrechen':'Schließen')+'</button></div><div class="card">'+body+'<p id="formError" class="error"></p>'+(kind?'<button data-write class="full primary" onclick="submitForm()">'+(kind==='manualStart'?'Arbeit starten':kind==='manualEnd'?'Buchung bestätigen':'Speichern')+'</button>':'')+(id&&['entry','credit','ckmEntry'].includes(kind)?'<button id="deleteButton" data-write class="full danger" onclick="deleteForm()">Löschen</button><div id="deleteConfirm" class="confirmbox hidden"><p>Buchung dauerhaft löschen?</p><button data-write class="full danger" onclick="confirmDelete()">Endgültig löschen</button><button class="full" onclick="cancelDelete()">Abbrechen</button></div>':'')+'</div>';$('overlay').classList.remove('hidden');$('overlay').scrollTop=0;syncUI();}
 function closeForm(){if(pending)return;form=null;$('overlay').classList.add('hidden');settleNavViewport();}
 function editEntry(id,day){if(pending||!db)return;const e=state.entries.find(x=>x.id===id);if(id&&!e){error='Buchung nicht gefunden.';syncUI();return;}const times=defaultTimes(day),automatic=e?e.autoPause===true:effectiveAutoDay(day);openForm(e?'Buchung bearbeiten':'Arbeitszeit hinzufügen',(e?field('Beginn · Datum','fStartDay','date',localDay(e.start),'required')+field('Beginn','fStart','time',localInput(e.start).slice(11),'required step="60"')+field('Ende · Datum','fEndDay','date',localDay(e.end),'required')+field('Ende','fEnd','time',localInput(e.end).slice(11),'required step="60"'):'<p class="muted">'+esc(longDay(day))+'</p>'+field('Beginn','fStart','time',times[0],'required step="60"')+field('Ende','fEnd','time',times[1],'required step="60"')+'<label class="check"><input type="checkbox" id="fNextDay"> Ende am Folgetag</label>')+field('Erfasste Pause (Minuten)','fPause','number',e?Math.round((e.pauseMs-(e.autoPauseMs||0))/MIN*100)/100:0,'min="0" step="0.01"')+'<label class="check"><input type="checkbox" id="fAuto" '+(automatic?'checked':'')+'> Automatische Tagespause</label>'+(prospectiveWindow(e?localDay(e.start):day)?'<p class="sub muted">Festes Pausenfenster '+esc(prospectiveWindow(e?localDay(e.start):day).join(' – '))+'; nur Überschneidung, ohne zusätzlichen Dauerabzug. Ohne Haken gilt die erfasste Pause.</p>':'<p class="sub muted">Ab '+esc(signed(modelOf(state).pauseThreshold,false))+' Brutto insgesamt '+esc(signed(pauseMinimumOn(e?localDay(e.start):day,state),false))+' für den angezeigten Tag'+(e?' (bei geändertem Beginn gilt dessen Wochentagsregel)':'')+', sofern nicht bereits mehr Pause erfasst wurde. Ohne Haken gilt die eingegebene Pause; weitere automatische Buchungen des Tages können die Tagespause ergänzen.</p>')+(e&&e.autoPauseMs?'<p class="sub muted">Aktuell zusätzlich automatisch: '+esc(clock(e.autoPauseMs))+'</p>':'')+noteField(e?e.note:''),'entry',id);if(!e)form.entryDay=day;}
 function editCredit(id,day){
@@ -1480,61 +1481,74 @@ function setupBackSwipe(){
  document.addEventListener('touchcancel',reset,{capture:true,passive:true});
 }
 
-// Swipe on the bottom navigation only: one visible tab per gesture, no wrap.
+// Slide only the content, never the fixed navigation, body or root viewport.
+// A direct tap, rerender or loss of visibility cancels the transition safely.
+let tabSlide=null;
+function cancelTabSlide(){const previous=tabSlide;tabSlide=null;if(previous){previous.animations.forEach(a=>a.cancel());$('page-scroll').classList.remove('tab-sliding');}}
+function animateTabContent(surface,from,to,options,phase){
+ // Clip the animated children horizontally, without creating a vertical scroll container.
+ // Transforming the entire page can expand the mobile layout viewport.
+ surface.classList.add('tab-sliding');const animations=[];
+ try{for(const node of surface.children)animations.push(node.animate([{transform:'translateX('+from+'px)'},{transform:'translateX('+to+'px)'}],options));}catch(e){animations.forEach(a=>a.cancel());surface.classList.remove('tab-sliding');throw e;}
+ return {animation:animations[0],animations,phase};
+}
+function tabSwipeAllowed(){return !pending&&!form&&!updateBusy&&!document.hidden&&!layoutHold?.active&&!layoutBlockTouch&&$('overlay').classList.contains('hidden')&&!document.activeElement?.matches('input,textarea,select,[contenteditable]')&&(!window.visualViewport||Math.abs(window.visualViewport.scale-1)<0.01);}
+function swipeToTab(next,direction){
+ if(!tabSwipeAllowed()||next===page)return;
+ cancelTabSlide();const surface=$('page-scroll');
+ if(!surface.animate||!window.CSS?.supports('overflow-x','clip')||window.matchMedia('(prefers-reduced-motion: reduce)').matches){go(next);return;}
+ const origin=page,section=settingsSection;
+ // The old view moves away, then the new view enters from the opposite side.
+ // No persistent CSS transform, cloned controls, scroll container or viewport override.
+ let outgoing;
+ try{outgoing=animateTabContent(surface,0,-direction*surface.clientWidth,{duration:100,easing:'ease-in',fill:'forwards'},'out');}catch(e){go(next);return;}
+ tabSlide=outgoing;
+ outgoing.animation.onfinish=()=>{
+  if(tabSlide!==outgoing)return;
+  if(!tabSwipeAllowed()||page!==origin||settingsSection!==section||!navItems().some(([key])=>key===next)){cancelTabSlide();return;}
+  go(next);
+  try{const incoming=animateTabContent(surface,direction*surface.clientWidth,0,{duration:180,easing:'cubic-bezier(.2,.7,.25,1)'},'in');tabSlide=incoming;incoming.animation.onfinish=()=>{if(tabSlide===incoming)cancelTabSlide();};}catch(e){/* Navigation already completed. */}
+ };
+}
+// One horizontal gesture owner. The month bar retains month paging; all other
+// app content and the navigation bar cycle through the visible main tabs.
 function setupNavSwipe(){
- const nav=$('nav');let gesture=null,suppressClickUntil=0;
- const allowed=()=>!pending&&!form&&!updateBusy&&!document.hidden;
- const same=g=>g&&allowed()&&g.page===page&&g.section===settingsSection&&g.ckm===ckmVisible;
- nav.addEventListener('touchstart',e=>{
-  gesture=null;suppressClickUntil=0;
-  if(!allowed()||e.touches.length!==1)return;
-  const t=e.touches[0];gesture={id:t.identifier,x:t.clientX,y:t.clientY,page,section:settingsSection,ckm:ckmVisible,axis:false};
+ let gesture=null,suppressClickUntil=0;
+ const reset=()=>{gesture=null;};
+ const same=g=>g&&tabSwipeAllowed()&&g.page===page&&g.section===settingsSection&&g.ckm===ckmVisible&&(g.kind!=='month'||g.month===month);
+ document.addEventListener('touchstart',e=>{
+  reset();suppressClickUntil=0;
+  if(!tabSwipeAllowed()||e.touches.length!==1||tabSlide?.phase==='out'||e.target.closest('#overlay,#startup-splash,input,textarea,select,[contenteditable],a'))return;
+  const t=e.touches[0];
+  if(isBackEdge(t.clientX)&&backSwipeTarget()&&!e.target.closest('#nav'))return;
+  if(tabSlide?.phase==='in')cancelTabSlide();
+  const kind=state.model&&(page==='calendar'||page==='reports')&&e.target.closest('.month-gesture')?'month':'tab';
+  gesture={id:t.identifier,x:t.clientX,y:t.clientY,page,section:settingsSection,ckm:ckmVisible,month,kind,axis:false};
  },{passive:true});
- nav.addEventListener('touchmove',e=>{
-  const g=gesture;if(!same(g)||e.touches.length!==1){gesture=null;return;}
-  const t=e.touches[0];if(t.identifier!==g.id){gesture=null;return;}
+ document.addEventListener('touchmove',e=>{
+  const g=gesture;if(!same(g)||e.touches.length!==1){reset();return;}
+  const t=e.touches[0];if(t.identifier!==g.id){reset();return;}
   const x=Math.abs(t.clientX-g.x),y=Math.abs(t.clientY-g.y);
-  if(!g.axis&&Math.max(x,y)>=12){if(x>1.4*y)g.axis=true;else if(y>1.2*x){gesture=null;return;}}
+  if(!g.axis&&Math.max(x,y)>=12){if(x>1.4*y)g.axis=true;else if(y>1.2*x){reset();return;}}
   if(g.axis&&e.cancelable)e.preventDefault();
  },{passive:false});
- nav.addEventListener('touchend',e=>{
-  const g=gesture;gesture=null;if(!same(g)||e.touches.length!==0)return;
+ document.addEventListener('touchend',e=>{
+  const g=gesture;reset();if(!same(g)||e.touches.length!==0)return;
   const t=Array.from(e.changedTouches).find(t=>t.identifier===g.id);if(!t)return;
   const dx=t.clientX-g.x,dy=t.clientY-g.y;
   if(Math.abs(dx)<65||Math.abs(dx)<1.6*Math.abs(dy))return;
   if(e.cancelable)e.preventDefault();suppressClickUntil=performance.now()+500;
-  const keys=navItems().map(([key])=>key),i=keys.indexOf(page),next=i+(dx<0?1:-1);
-  if(i>=0&&next>=0&&next<keys.length)go(keys[next]);
+  const direction=dx<0?1:-1;
+  if(g.kind==='month'){shiftMonth(direction);return;}
+  const keys=navItems().map(([key])=>key),i=keys.indexOf(page);
+  if(i>=0&&keys.length>1)swipeToTab(keys[(i+direction+keys.length)%keys.length],direction);
  },{passive:false});
- nav.addEventListener('touchcancel',()=>{gesture=null;},{passive:true});
- nav.addEventListener('click',e=>{if(e.detail!==0&&performance.now()<suppressClickUntil){e.preventDefault();e.stopImmediatePropagation();}},{capture:true});
+ document.addEventListener('touchcancel',reset,{passive:true});
+ document.addEventListener('click',e=>{if(e.detail!==0&&performance.now()<suppressClickUntil){e.preventDefault();e.stopImmediatePropagation();}},{capture:true});
+ window.addEventListener('blur',()=>{reset();cancelTabSlide();});
+ document.addEventListener('visibilitychange',()=>{if(document.hidden){reset();cancelTabSlide();}});
 }
 
-// A swipe changes only the selected month; no data or revision is changed.
-function setupMonthSwipe(){
- const surface=$('page-scroll');let gesture=null;
- const allowed=()=> !!state.model&&(page==='calendar'||page==='reports')&&!pending&&$('overlay').classList.contains('hidden');
- const reset=()=>{gesture=null;};
- surface.addEventListener('touchstart',e=>{
-   reset();if(!allowed()||e.touches.length!==1||!e.target.closest('#main,#reportMonth')||e.target.closest('input,textarea,select,[contenteditable]'))return;
-   const t=e.touches[0];if(isBackEdge(t.clientX))return;gesture={id:t.identifier,x:t.clientX,y:t.clientY,page,month,axis:null};
- },{passive:true});
- surface.addEventListener('touchmove',e=>{
-   if(!gesture)return;if(e.touches.length!==1||!allowed()){reset();return;}
-   const t=e.touches[0];if(t.identifier!==gesture.id){reset();return;}
-   const x=Math.abs(t.clientX-gesture.x),y=Math.abs(t.clientY-gesture.y);
-   if(!gesture.axis&&Math.max(x,y)>=12){if(x>y*1.4)gesture.axis='x';else if(y>x*1.2){reset();}}
-   if(gesture&&gesture.axis==='x'&&e.cancelable)e.preventDefault();
- },{passive:false});
- surface.addEventListener('touchend',e=>{
-   const g=gesture;reset();if(!g||!allowed()||page!==g.page||month!==g.month||e.touches.length!==0)return;
-   const t=Array.from(e.changedTouches).find(t=>t.identifier===g.id);if(!t)return;
-   const dx=t.clientX-g.x,dy=t.clientY-g.y;
-   if(Math.abs(dx)<65||Math.abs(dx)<1.6*Math.abs(dy))return;
-   if(e.cancelable)e.preventDefault();shiftMonth(dx<0?1:-1);
- },{passive:false});
- surface.addEventListener('touchcancel',reset,{passive:true});
-}
 
 
 function reportCSV(month){const r=monthReport(state,month,localDay(Date.now())),q=v=>'"'+String(v).replace(/"/g,'""')+'"';const rows=[['Datum','Soll Minuten','Arbeit Minuten','Gutschrift Minuten','Ist Minuten','Differenz Minuten','Status','Buchungsarten','Feiertag AT']];for(const d of r.days)rows.push([d.day,d.target,d.work,d.credit,d.actual,d.booked&&!d.active?d.diff:'',d.active?'Läuft':d.booked?'Gebucht':d.cs.some(c=>c.type==='URL')?'Urlaub':d.target?'Offen':'Frei',d.cs.map(c=>c.type).join(', '),holidayName(d.day)]);rows.push([],['KW','Von','Bis','Soll Minuten','Ist Minuten','MA Minuten','Minus Minuten','Ü50 Minuten','Differenz Minuten','Status']);for(const w of r.weeks)rows.push([weekNumber(w.start),w.start,w.end,w.target,w.actual,w.plus,w.minus,w.ot,w.diff,(w.complete?'Vollständig':'Vorläufig')+(w.carry?' · inkl. aggregiertem Übertrag '+signed(w.carryActual,false)+' Ist':'')]);rows.push([],['Kalendermonat','Arzt / Behörde (anrechenbare Minuten)'],[month,monthAB(state,month)]);return '\uFEFF'+rows.map(r=>r.map(q).join(';')).join('\r\n');}
@@ -1696,5 +1710,5 @@ function finishStartupSplash(immediate=false){
  splash.addEventListener('transitionend',event=>{if(event.target===splash&&event.propertyName==='opacity')splash.remove();});
  setTimeout(()=>splash.remove(),fade+100);
 }
-async function init(){const minimum=minimumStartupDisplay();let failed=false;try{applyTheme();setupSystemTheme();db=await openDB();const loaded=await readState();state=loaded||emptyState();saved=state.revision;status='Lokal gespeichert';page='home';settingsSection='';setupStableNavScroll();render();setupNavViewport();setupLayoutDrag();setupBackSwipe();setupMonthSwipe();setupNavSwipe();setInterval(live,250);offlineSetup();await minimum.promise;}catch(e){failed=true;if(db)db.close();db=null;status='Speicher nicht verfügbar';error=String(e.message||e);$('heading').textContent='Speicherfehler';$('main').textContent='Es wird nichts überschrieben. Bitte App erneut öffnen.';syncUI();}finally{minimum.cancel();finishStartupSplash(failed);}}
+async function init(){const minimum=minimumStartupDisplay();let failed=false;try{applyTheme();setupSystemTheme();db=await openDB();const loaded=await readState();state=loaded||emptyState();saved=state.revision;status='Lokal gespeichert';page='home';settingsSection='';setupStableNavScroll();render();setupNavViewport();setupLayoutDrag();setupBackSwipe();setupNavSwipe();setInterval(live,250);offlineSetup();await minimum.promise;}catch(e){failed=true;if(db)db.close();db=null;status='Speicher nicht verfügbar';error=String(e.message||e);$('heading').textContent='Speicherfehler';$('main').textContent='Es wird nichts überschrieben. Bitte App erneut öffnen.';syncUI();}finally{minimum.cancel();finishStartupSplash(failed);}}
 init();
