@@ -1,7 +1,7 @@
 
 // TimeLog 3.0.50 — offline PWA; model parameters are imported locally.
 
-const VERSION = '3.1.1';
+const VERSION = '3.1.2';
 const MIN = 60000;
 function emptyState() { return {schema:1, revision:0, active:null, entries:[], credits:[], openings:{}}; }
 function assert(ok, message) { if (!ok) throw new Error(message); }
@@ -503,10 +503,11 @@ function currentZAPlanning(now=Date.now()){
  return zaPlanningCache.value;
 }
 // One compact ZA tile; a short tap cycles the display only, a long press retains card rearrangement.
-let zaDisplayMode='projected';
+// New sessions start with the booked balance; tab/background changes preserve the current choice.
+let zaDisplayMode='booked';
 function zaDisplayModes(){return state.active?['projected','booked','stopNow']:['projected','booked'];}
 function zaDisplay(r){
- const modes=zaDisplayModes();if(!modes.includes(zaDisplayMode))zaDisplayMode='projected';
+ const modes=zaDisplayModes();if(!modes.includes(zaDisplayMode))zaDisplayMode='booked';
  const label={projected:'ZA · Planung',booked:'ZA · Gebucht',stopNow:'ZA · Ende jetzt'}[zaDisplayMode],value=r[zaDisplayMode];
  const detail=r.missing?r.missing+' offene Solltage':r.fiscalBoundary?'Jahresgrenze · vorl.':value===null?'Nicht verfügbar':zaDisplayMode==='booked'?'Tagesaktuell · vorl.':'Wochenplan · vorl.';
  return {label,value,detail};
@@ -1489,34 +1490,54 @@ function setupBackSwipe(){
  document.addEventListener('touchcancel',reset,{capture:true,passive:true});
 }
 
-// Slide only the content, never the fixed navigation, body or root viewport.
-// A direct tap, rerender or loss of visibility cancels the transition safely.
+// Two inert, isolated visual copies share a fixed clipping plane. The live page,
+// root scroll geometry and navigation are never transformed. The shadow roots
+// preserve ID-specific styles without duplicate IDs in the live document.
 let tabSlide=null;
-function cancelTabSlide(){const previous=tabSlide;tabSlide=null;if(previous){previous.animations.forEach(a=>a.cancel());$('page-scroll').classList.remove('tab-sliding');}}
-function animateTabContent(surface,from,to,options,phase){
- // Clip the animated children horizontally, without creating a vertical scroll container.
- // Transforming the entire page can expand the mobile layout viewport.
- surface.classList.add('tab-sliding');const animations=[];
- try{for(const node of surface.children)animations.push(node.animate([{transform:'translateX('+from+'px)'},{transform:'translateX('+to+'px)'}],options));}catch(e){animations.forEach(a=>a.cancel());surface.classList.remove('tab-sliding');throw e;}
- return {animation:animations[0],animations,phase};
+function cancelTabSlide(){const previous=tabSlide;tabSlide=null;if(previous){previous.animations.forEach(a=>a.cancel());previous.layer.remove();}}
+let tabSnapshotCSS=null;
+function tabSnapshot(surface,top){
+ const rect=surface.getBoundingClientRect(),host=document.createElement('div');host.className='tab-push-panel';host.setAttribute('aria-hidden','true');host.inert=true;
+ const shadow=host.attachShadow({mode:'closed'}),css=document.createElement('style');
+ if(tabSnapshotCSS===null)tabSnapshotCSS=Array.from(document.querySelectorAll('head style')).map(n=>n.textContent).join('\n').replace(/:root\b/g,'html');
+ css.textContent=tabSnapshotCSS;
+ const root=document.documentElement.cloneNode(false),body=document.body.cloneNode(false),copy=surface.cloneNode(true);
+ // Recreate the current theme and per-tab selectors in an isolated tree.
+ root.style.cssText+=';position:absolute;inset:0;width:100%;height:100%;min-height:0;overflow:visible;';
+ body.style.cssText+=';position:absolute;inset:0;width:100%;max-width:none;height:100%;min-height:0;margin:0;padding:0;overflow:visible;display:block;';
+ Object.assign(copy.style,{position:'absolute',top:(rect.top-top)+'px',left:rect.left+'px',width:rect.width+'px',height:rect.height+'px',minHeight:'0',margin:'0',overflow:'visible',transform:'none'});
+ // A scrolled report has a sticky header; keep its actual viewport position.
+ const header=surface.querySelector('header'),headerCopy=copy.querySelector('header');
+ if(header&&headerCopy&&getComputedStyle(header).position==='sticky'){
+  const offset=header.getBoundingClientRect().top-rect.top-(parseFloat(getComputedStyle(surface).paddingTop)||0)-(parseFloat(getComputedStyle(header).marginTop)||0);
+  headerCopy.style.position='relative';headerCopy.style.top=offset+'px';
+ }
+ for(const el of [root,body,copy,...copy.querySelectorAll('*')])for(const attr of Array.from(el.attributes))if(/^on/i.test(attr.name))el.removeAttribute(attr.name);
+ body.append(copy);root.append(body);shadow.append(css,root);return host;
 }
 function tabSwipeAllowed(){return !pending&&!form&&!updateBusy&&!document.hidden&&!layoutHold?.active&&!layoutBlockTouch&&$('overlay').classList.contains('hidden')&&!document.activeElement?.matches('input,textarea,select,[contenteditable]')&&(!window.visualViewport||Math.abs(window.visualViewport.scale-1)<0.01);}
 function swipeToTab(next,direction){
  if(!tabSwipeAllowed()||next===page)return;
- cancelTabSlide();const surface=$('page-scroll'),timing=SWIPE_SPEED[swipeSettings.speed];
- if(!timing.out||!surface.animate||!window.CSS?.supports('overflow-x','clip')||window.matchMedia('(prefers-reduced-motion: reduce)').matches){go(next);return;}
- const origin=page,section=settingsSection;
- // The old view moves away, then the new view enters from the opposite side.
- // No persistent CSS transform, cloned controls, scroll container or viewport override.
+ cancelTabSlide();const surface=$('page-scroll'),timing=SWIPE_SPEED[swipeSettings.speed],duration=timing.out+timing.in;
+ if(!duration||!surface.animate||!surface.attachShadow||window.matchMedia('(prefers-reduced-motion: reduce)').matches){go(next);return;}
+ const top=window.visualViewport?.offsetTop||0,width=document.documentElement.clientWidth,height=$('nav').getBoundingClientRect().top-top;
+ if(width<1||height<1){go(next);return;}
  let outgoing;
- try{outgoing=animateTabContent(surface,0,-direction*surface.clientWidth,{duration:timing.out,easing:'ease-in',fill:'forwards'},'out');}catch(e){go(next);return;}
- tabSlide=outgoing;
- outgoing.animation.onfinish=()=>{
-  if(tabSlide!==outgoing)return;
-  if(!tabSwipeAllowed()||page!==origin||settingsSection!==section||!navItems().some(([key])=>key===next)){cancelTabSlide();return;}
-  go(next);
-  try{const incoming=animateTabContent(surface,direction*surface.clientWidth,0,{duration:timing.in,easing:'cubic-bezier(.2,.7,.25,1)'},'in');tabSlide=incoming;incoming.animation.onfinish=()=>{if(tabSlide===incoming)cancelTabSlide();};}catch(e){/* Navigation already completed. */}
- };
+ try{outgoing=tabSnapshot(surface,top);}catch(e){go(next);return;}
+ go(next);
+ // Render the target first; both snapshots then move together on the same timeline.
+ // The real target remains underneath, ready for instant cancellation or cleanup.
+ const layer=document.createElement('div');layer.className='tab-push-layer';layer.setAttribute('aria-hidden','true');layer.inert=true;
+ Object.assign(layer.style,{top:top+'px',width:width+'px',height:height+'px'});
+ const animations=[];
+ try{
+  const incoming=tabSnapshot(surface,top);layer.append(outgoing,incoming);document.body.append(layer);
+  const options={duration,easing:'cubic-bezier(.25,.65,.25,1)',fill:'both'};
+  animations.push(outgoing.animate([{transform:'translateX(0px)'},{transform:'translateX('+(-direction*width)+'px)'}],options));
+  animations.push(incoming.animate([{transform:'translateX('+(direction*width)+'px)'},{transform:'translateX(0px)'}],options));
+  const slide={layer,animations,animation:animations[1],phase:'push'};tabSlide=slide;
+  slide.animation.onfinish=()=>{if(tabSlide===slide)cancelTabSlide();};
+ }catch(e){animations.forEach(a=>a.cancel());layer.remove();}
 }
 // One horizontal gesture owner. The month bar retains month paging; all other
 // app content and the navigation bar cycle through the visible main tabs.
@@ -1525,11 +1546,10 @@ function setupNavSwipe(){
  const reset=()=>{gesture=null;};
  const same=g=>g&&tabSwipeAllowed()&&g.page===page&&g.section===settingsSection&&g.ckm===ckmVisible&&(g.kind!=='month'||g.month===month);
  document.addEventListener('touchstart',e=>{
-  reset();suppressClickUntil=0;
-  if(!tabSwipeAllowed()||e.touches.length!==1||tabSlide?.phase==='out'||e.target.closest('#overlay,#startup-splash,input,textarea,select,[contenteditable],a'))return;
+  reset();suppressClickUntil=0;cancelTabSlide();
+  if(!tabSwipeAllowed()||e.touches.length!==1||e.target.closest('#overlay,#startup-splash,input,textarea,select,[contenteditable],a'))return;
   const t=e.touches[0];
   if(isBackEdge(t.clientX)&&backSwipeTarget()&&!e.target.closest('#nav'))return;
-  if(tabSlide?.phase==='in')cancelTabSlide();
   const kind=state.model&&(page==='calendar'||page==='reports')&&e.target.closest('.month-gesture')?'month':'tab';
   const thresholds=kind==='month'?SWIPE_SENSITIVITY.high:SWIPE_SENSITIVITY[swipeSettings.sensitivity];
   gesture={id:t.identifier,x:t.clientX,y:t.clientY,page,section:settingsSection,ckm:ckmVisible,month,kind,thresholds,axis:false};
@@ -1555,6 +1575,7 @@ function setupNavSwipe(){
  document.addEventListener('touchcancel',reset,{passive:true});
  document.addEventListener('click',e=>{if(e.detail!==0&&performance.now()<suppressClickUntil){e.preventDefault();e.stopImmediatePropagation();}},{capture:true});
  window.addEventListener('blur',()=>{reset();cancelTabSlide();});
+ window.addEventListener('orientationchange',()=>{reset();cancelTabSlide();});
  document.addEventListener('visibilitychange',()=>{if(document.hidden){reset();cancelTabSlide();}});
 }
 
