@@ -1,7 +1,7 @@
 
 // TimeLog 3.0.50 — offline PWA; model parameters are imported locally.
 
-const VERSION = '3.1.0';
+const VERSION = '3.1.1';
 const MIN = 60000;
 function emptyState() { return {schema:1, revision:0, active:null, entries:[], credits:[], openings:{}}; }
 function assert(ok, message) { if (!ok) throw new Error(message); }
@@ -535,6 +535,14 @@ var palette=readPalette();
 const THEME_KEY='timelog.theme';
 function readTheme(){try{const value=localStorage.getItem(THEME_KEY);return ['light','dark','gray','system'].includes(value)?value:'dark';}catch(e){return 'dark';}}
 var theme=readTheme();
+const SWIPE_KEY='timelog.swipe.v1';
+const SWIPE_SENSITIVITY=Object.freeze({low:{distance:120,ratio:2,lock:24,lockRatio:2},normal:{distance:90,ratio:1.8,lock:24,lockRatio:1.8},high:{distance:65,ratio:1.6,lock:12,lockRatio:1.4}});
+const SWIPE_SPEED=Object.freeze({fast:{out:70,in:130},normal:{out:100,in:180},soft:{out:120,in:280},off:{out:0,in:0}});
+function normalizeSwipeSettings(v){return {sensitivity:Object.hasOwn(SWIPE_SENSITIVITY,v?.sensitivity)?v.sensitivity:'normal',speed:Object.hasOwn(SWIPE_SPEED,v?.speed)?v.speed:'soft'};}
+function readSwipeSettings(){try{return normalizeSwipeSettings(JSON.parse(localStorage.getItem(SWIPE_KEY)));}catch{return normalizeSwipeSettings(null);}}
+var swipeSettings=readSwipeSettings();
+function saveSwipeSettings(sensitivity,speed){if(pending||updateBusy||!Object.hasOwn(SWIPE_SENSITIVITY,sensitivity)||!Object.hasOwn(SWIPE_SPEED,speed))return;const next={sensitivity,speed};try{localStorage.setItem(SWIPE_KEY,JSON.stringify(next));}catch{error='Wischgesten konnten nicht lokal gespeichert werden.';render();return;}swipeSettings=next;error='';render();}
+function swipeControl(){const options=(items,value)=>items.map(([key,label])=>'<option value="'+key+'"'+(key===value?' selected':'')+'>'+label+'</option>').join('');return '<div class="appearance-divider"></div><h2>Wischgesten</h2><label for="swipeSensitivity">Empfindlichkeit</label><select id="swipeSensitivity" onchange="saveSwipeSettings(this.value,swipeSettings.speed)">'+options([['low','Niedrig · 120 px'],['normal','Normal · 90 px'],['high','Hoch · 65 px']],swipeSettings.sensitivity)+'</select><p class="sub muted">Gilt für Reiterwechsel auf dem gesamten Bildschirm und in der Menüleiste. Niedrig verlangt eine längere und eindeutigere horizontale Geste. Monatswechsel und Zurück-Geste bleiben unverändert.</p><label for="swipeSpeed">Übergangsanimation</label><select id="swipeSpeed" onchange="saveSwipeSettings(swipeSettings.sensitivity,this.value)">'+options([['fast','Schnell · 200 ms'],['normal','Normal · 280 ms'],['soft','Sanft · 400 ms'],['off','Deaktiviert']],swipeSettings.speed)+'</select><p class="sub muted">Bei reduzierter Bewegung im System erfolgt der Wechsel ohne Animation.</p>'+btn('Standardeinstellungen wiederherstellen',"saveSwipeSettings('normal','soft')",'full');}
 const SPLASH_KEY='timelog.splash.v1', SPLASH_FADE_MS=300;
 const SPLASH_DURATIONS=[0.5,1,1.5,2,2.5,3,3.5,4,4.5,5];
 const SPLASH_ORDERS=['logo-first','text-first'];
@@ -1152,7 +1160,7 @@ function openFixedMonthAB(){
 function settings(){
  const today=localDay(Date.now()),back=btn('‹ Settings','openSettingsSection(\'\')','settings-back'),section=(title,body)=>back+'<div class="card"><h2>'+title+'</h2>'+body+'</div>';
  if(settingsSection==='model'||settingsSection==='pause')return section('Arbeitszeitmodell',state.model?modelDetails(state)+'<div class="appearance-divider"></div><h2>Pausenregelung</h2>'+effectivePauseSummary(state,today)+((state.pauseDaysHistory||[]).some(p=>p.from>today)?'<p class="sub muted">Änderung ab künftigem Datum vorgemerkt</p>':'')+btn('Pausenregelung bearbeiten','openPauseSettings()','full')+btn('Arbeitszeitmodell exportieren',"request({type:'profileExport'})",'full')+'<p class="sub muted">Private JSON-Datei mit Modell und Pausenregeln; ohne Buchungen oder CKM-Daten.</p>':profileRequired());
- if(settingsSection==='appearance')return section('Darstellung',themeControl()+'<p class="muted">Farbschema für Kalender und Buttons</p><div class="palette-options">'+[['original','Original'],['pastel','Pastell']].map(([key,label])=>'<button class="palette-choice" aria-pressed="'+(palette===key)+'" onclick="setPalette(\''+key+'\')"><span>'+label+'</span><span class="palette-swatches '+key+'"><i></i><i></i><i></i><i></i></span><span class="palette-mark">'+(palette===key?'✓':'')+'</span></button>').join('')+'</div><p class="sub muted">System folgt automatisch der Darstellung des Geräts. Original und Pastell sind unabhängig davon. Die Auswahl wird nur auf diesem Gerät gespeichert.</p>'+calendarDefaultControl()+'<div class="appearance-divider"></div><h2>Kartenanordnung</h2><p class="sub muted">Block ca. eine halbe Sekunde gedrückt halten und verschieben. Auf Heute: Karten eines Paares seitlich tauschen, das gesamte Paar nach oben oder unten verschieben. Andere Raster über die Zwischenräume als Gruppe verschieben. Die Reihenfolge wird für jeden Bereich lokal gespeichert.</p>'+btn('Standardanordnung wiederherstellen','resetLayoutOrder()','full')+'<p class="sub muted">Setzt die Kartenanordnung auf Heute, Kalender, Daten und CKM zurück. Die Reihenfolge der Settings-Zeilen in APP und SYSTEM sowie Buchungen, Farben und übrige Einstellungen bleiben erhalten.</p>'+splashControl());
+ if(settingsSection==='appearance')return section('Darstellung',themeControl()+'<p class="muted">Farbschema für Kalender und Buttons</p><div class="palette-options">'+[['original','Original'],['pastel','Pastell']].map(([key,label])=>'<button class="palette-choice" aria-pressed="'+(palette===key)+'" onclick="setPalette(\''+key+'\')"><span>'+label+'</span><span class="palette-swatches '+key+'"><i></i><i></i><i></i><i></i></span><span class="palette-mark">'+(palette===key?'✓':'')+'</span></button>').join('')+'</div><p class="sub muted">System folgt automatisch der Darstellung des Geräts. Original und Pastell sind unabhängig davon. Die Auswahl wird nur auf diesem Gerät gespeichert.</p>'+calendarDefaultControl()+swipeControl()+'<div class="appearance-divider"></div><h2>Kartenanordnung</h2><p class="sub muted">Block ca. eine halbe Sekunde gedrückt halten und verschieben. Auf Heute: Karten eines Paares seitlich tauschen, das gesamte Paar nach oben oder unten verschieben. Andere Raster über die Zwischenräume als Gruppe verschieben. Die Reihenfolge wird für jeden Bereich lokal gespeichert.</p>'+btn('Standardanordnung wiederherstellen','resetLayoutOrder()','full')+'<p class="sub muted">Setzt die Kartenanordnung auf Heute, Kalender, Daten und CKM zurück. Die Reihenfolge der Settings-Zeilen in APP und SYSTEM sowie Buchungen, Farben und übrige Einstellungen bleiben erhalten.</p>'+splashControl());
  if(settingsSection==='za')return section('ZA-Konto',state.model?btn('ZA-Planung · Details','openZAPlanning()','full')+zaMonthFields()+'<p class="sub muted">Bearbeitet wird der offizielle ZA-Vormonatssaldo für den gewählten Abrechnungsmonat.</p><p id="zaMonthError" class="error"></p>'+btn('Saldo bearbeiten','editOpening()','full')+'<p class="sub muted">Geschäftsjahresabschluss: Abschlussmonat auswählen; Auszahlung und offizieller Schlussstand separat erfassen.</p>'+btn('Geschäftsjahresabschluss bearbeiten','editFiscalClosing()','full'):profileRequired());
  if(settingsSection==='ckm')return section('CKM',ckmSettings());
  if(settingsSection==='update')return section('App aktualisieren','<div class="report-row"><span>Installierte Version</span><strong>'+VERSION+'</strong></div><p class="sub muted">Nur öffentliche Programmdateien werden geladen. Deine Buchungen und Einstellungen bleiben lokal erhalten. Eine lokale JSON-Sicherung vor Updates wird empfohlen. Nach einem vorbereiteten Update die App im App-Umschalter vollständig schließen und erneut öffnen.</p><button id="updateButton" class="full primary" onclick="checkAppUpdate()"'+(updateBusy?' disabled':'')+'>Nach Updates suchen</button><p id="updateStatus" class="sub muted" role="status" aria-live="polite">'+esc(updateStatus)+'</p>'+btn('Navigationsdiagnose anzeigen','openNavDiagnostic()','full')+'<p class="sub muted">Lokaler Layoutbericht für die Menüleistenprüfung.</p>');
@@ -1495,19 +1503,19 @@ function animateTabContent(surface,from,to,options,phase){
 function tabSwipeAllowed(){return !pending&&!form&&!updateBusy&&!document.hidden&&!layoutHold?.active&&!layoutBlockTouch&&$('overlay').classList.contains('hidden')&&!document.activeElement?.matches('input,textarea,select,[contenteditable]')&&(!window.visualViewport||Math.abs(window.visualViewport.scale-1)<0.01);}
 function swipeToTab(next,direction){
  if(!tabSwipeAllowed()||next===page)return;
- cancelTabSlide();const surface=$('page-scroll');
- if(!surface.animate||!window.CSS?.supports('overflow-x','clip')||window.matchMedia('(prefers-reduced-motion: reduce)').matches){go(next);return;}
+ cancelTabSlide();const surface=$('page-scroll'),timing=SWIPE_SPEED[swipeSettings.speed];
+ if(!timing.out||!surface.animate||!window.CSS?.supports('overflow-x','clip')||window.matchMedia('(prefers-reduced-motion: reduce)').matches){go(next);return;}
  const origin=page,section=settingsSection;
  // The old view moves away, then the new view enters from the opposite side.
  // No persistent CSS transform, cloned controls, scroll container or viewport override.
  let outgoing;
- try{outgoing=animateTabContent(surface,0,-direction*surface.clientWidth,{duration:100,easing:'ease-in',fill:'forwards'},'out');}catch(e){go(next);return;}
+ try{outgoing=animateTabContent(surface,0,-direction*surface.clientWidth,{duration:timing.out,easing:'ease-in',fill:'forwards'},'out');}catch(e){go(next);return;}
  tabSlide=outgoing;
  outgoing.animation.onfinish=()=>{
   if(tabSlide!==outgoing)return;
   if(!tabSwipeAllowed()||page!==origin||settingsSection!==section||!navItems().some(([key])=>key===next)){cancelTabSlide();return;}
   go(next);
-  try{const incoming=animateTabContent(surface,direction*surface.clientWidth,0,{duration:180,easing:'cubic-bezier(.2,.7,.25,1)'},'in');tabSlide=incoming;incoming.animation.onfinish=()=>{if(tabSlide===incoming)cancelTabSlide();};}catch(e){/* Navigation already completed. */}
+  try{const incoming=animateTabContent(surface,direction*surface.clientWidth,0,{duration:timing.in,easing:'cubic-bezier(.2,.7,.25,1)'},'in');tabSlide=incoming;incoming.animation.onfinish=()=>{if(tabSlide===incoming)cancelTabSlide();};}catch(e){/* Navigation already completed. */}
  };
 }
 // One horizontal gesture owner. The month bar retains month paging; all other
@@ -1523,20 +1531,21 @@ function setupNavSwipe(){
   if(isBackEdge(t.clientX)&&backSwipeTarget()&&!e.target.closest('#nav'))return;
   if(tabSlide?.phase==='in')cancelTabSlide();
   const kind=state.model&&(page==='calendar'||page==='reports')&&e.target.closest('.month-gesture')?'month':'tab';
-  gesture={id:t.identifier,x:t.clientX,y:t.clientY,page,section:settingsSection,ckm:ckmVisible,month,kind,axis:false};
+  const thresholds=kind==='month'?SWIPE_SENSITIVITY.high:SWIPE_SENSITIVITY[swipeSettings.sensitivity];
+  gesture={id:t.identifier,x:t.clientX,y:t.clientY,page,section:settingsSection,ckm:ckmVisible,month,kind,thresholds,axis:false};
  },{passive:true});
  document.addEventListener('touchmove',e=>{
   const g=gesture;if(!same(g)||e.touches.length!==1){reset();return;}
   const t=e.touches[0];if(t.identifier!==g.id){reset();return;}
   const x=Math.abs(t.clientX-g.x),y=Math.abs(t.clientY-g.y);
-  if(!g.axis&&Math.max(x,y)>=12){if(x>1.4*y)g.axis=true;else if(y>1.2*x){reset();return;}}
+  if(!g.axis&&Math.max(x,y)>=12){if(y>1.2*x){reset();return;}if(x>=g.thresholds.lock&&x>g.thresholds.lockRatio*y)g.axis=true;}
   if(g.axis&&e.cancelable)e.preventDefault();
  },{passive:false});
  document.addEventListener('touchend',e=>{
   const g=gesture;reset();if(!same(g)||e.touches.length!==0)return;
   const t=Array.from(e.changedTouches).find(t=>t.identifier===g.id);if(!t)return;
   const dx=t.clientX-g.x,dy=t.clientY-g.y;
-  if(Math.abs(dx)<65||Math.abs(dx)<1.6*Math.abs(dy))return;
+  if(Math.abs(dx)<g.thresholds.distance||Math.abs(dx)<g.thresholds.ratio*Math.abs(dy))return;
   if(e.cancelable)e.preventDefault();suppressClickUntil=performance.now()+500;
   const direction=dx<0?1:-1;
   if(g.kind==='month'){shiftMonth(direction);return;}
