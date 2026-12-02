@@ -1,7 +1,7 @@
 
 // TimeLog 3.0.50 — offline PWA; model parameters are imported locally.
 
-const VERSION = '3.1.2';
+const VERSION = '3.1.3';
 const MIN = 60000;
 function emptyState() { return {schema:1, revision:0, active:null, entries:[], credits:[], openings:{}}; }
 function assert(ok, message) { if (!ok) throw new Error(message); }
@@ -537,13 +537,14 @@ const THEME_KEY='timelog.theme';
 function readTheme(){try{const value=localStorage.getItem(THEME_KEY);return ['light','dark','gray','system'].includes(value)?value:'dark';}catch(e){return 'dark';}}
 var theme=readTheme();
 const SWIPE_KEY='timelog.swipe.v1';
-const SWIPE_SENSITIVITY=Object.freeze({low:{distance:120,ratio:2,lock:24,lockRatio:2},normal:{distance:90,ratio:1.8,lock:24,lockRatio:1.8},high:{distance:65,ratio:1.6,lock:12,lockRatio:1.4}});
+const SWIPE_SENSITIVITY=Object.freeze({low:{distance:120,ratio:2,lock:36,lockRatio:2},normal:{distance:90,ratio:1.8,lock:24,lockRatio:1.8},high:{distance:65,ratio:1.6,lock:12,lockRatio:1.4}});
+const SWIPE_RELEASE=Object.freeze({area:true,dynamic:true,direction:true});
 const SWIPE_SPEED=Object.freeze({fast:{out:70,in:130},normal:{out:100,in:180},soft:{out:120,in:280},off:{out:0,in:0}});
-function normalizeSwipeSettings(v){return {sensitivity:Object.hasOwn(SWIPE_SENSITIVITY,v?.sensitivity)?v.sensitivity:'normal',speed:Object.hasOwn(SWIPE_SPEED,v?.speed)?v.speed:'soft'};}
+function normalizeSwipeSettings(v){return {sensitivity:Object.hasOwn(SWIPE_SENSITIVITY,v?.sensitivity)?v.sensitivity:'normal',speed:Object.hasOwn(SWIPE_SPEED,v?.speed)?v.speed:'soft',release:Object.hasOwn(SWIPE_RELEASE,v?.release)?v.release:'dynamic'};}
 function readSwipeSettings(){try{return normalizeSwipeSettings(JSON.parse(localStorage.getItem(SWIPE_KEY)));}catch{return normalizeSwipeSettings(null);}}
 var swipeSettings=readSwipeSettings();
-function saveSwipeSettings(sensitivity,speed){if(pending||updateBusy||!Object.hasOwn(SWIPE_SENSITIVITY,sensitivity)||!Object.hasOwn(SWIPE_SPEED,speed))return;const next={sensitivity,speed};try{localStorage.setItem(SWIPE_KEY,JSON.stringify(next));}catch{error='Wischgesten konnten nicht lokal gespeichert werden.';render();return;}swipeSettings=next;error='';render();}
-function swipeControl(){const options=(items,value)=>items.map(([key,label])=>'<option value="'+key+'"'+(key===value?' selected':'')+'>'+label+'</option>').join('');return '<div class="appearance-divider"></div><h2>Wischgesten</h2><label for="swipeSensitivity">Empfindlichkeit</label><select id="swipeSensitivity" onchange="saveSwipeSettings(this.value,swipeSettings.speed)">'+options([['low','Niedrig · 120 px'],['normal','Normal · 90 px'],['high','Hoch · 65 px']],swipeSettings.sensitivity)+'</select><p class="sub muted">Gilt für Reiterwechsel auf dem gesamten Bildschirm und in der Menüleiste. Niedrig verlangt eine längere und eindeutigere horizontale Geste. Monatswechsel und Zurück-Geste bleiben unverändert.</p><label for="swipeSpeed">Übergangsanimation</label><select id="swipeSpeed" onchange="saveSwipeSettings(swipeSettings.sensitivity,this.value)">'+options([['fast','Schnell · 200 ms'],['normal','Normal · 280 ms'],['soft','Sanft · 400 ms'],['off','Deaktiviert']],swipeSettings.speed)+'</select><p class="sub muted">Bei reduzierter Bewegung im System erfolgt der Wechsel ohne Animation.</p>'+btn('Standardeinstellungen wiederherstellen',"saveSwipeSettings('normal','soft')",'full');}
+function saveSwipeSettings(sensitivity,speed,release=swipeSettings.release){if(pending||updateBusy||!Object.hasOwn(SWIPE_SENSITIVITY,sensitivity)||!Object.hasOwn(SWIPE_SPEED,speed)||!Object.hasOwn(SWIPE_RELEASE,release))return;const next={sensitivity,speed,release};try{localStorage.setItem(SWIPE_KEY,JSON.stringify(next));}catch{error='Wischgesten konnten nicht lokal gespeichert werden.';render();return;}swipeSettings=next;error='';render();}
+function swipeControl(){const options=(items,value)=>items.map(([key,label])=>'<option value="'+key+'"'+(key===value?' selected':'')+'>'+label+'</option>').join('');return '<div class="appearance-divider"></div><h2>Wischgesten</h2><label for="swipeSensitivity">Empfindlichkeit</label><select id="swipeSensitivity" onchange="saveSwipeSettings(this.value,swipeSettings.speed)">'+options([['low','Niedrig'],['normal','Normal'],['high','Hoch']],swipeSettings.sensitivity)+'</select><p class="sub muted">Gilt für Reiterwechsel auf dem gesamten Bildschirm und in der Menüleiste. Niedrig verlangt eine längere und eindeutigere horizontale Anfangsgeste. Die Seite folgt dem Finger. Monatswechsel und Zurück-Geste bleiben unverändert.</p><label for="swipeRelease">Seitenwahl beim Loslassen</label><select id="swipeRelease" onchange="saveSwipeSettings(swipeSettings.sensitivity,swipeSettings.speed,this.value)">'+options([['area','Sichtbare Fläche'],['dynamic','Dynamisch (Fläche + Wischimpuls)'],['direction','Wischrichtung']],swipeSettings.release)+'</select><p class="sub muted">Sichtbare Fläche: mehr als die Hälfte entscheidet. Dynamisch: zusätzlich schneller Wischimpuls nach Erreichen der Mindestdistanz. Wischrichtung: jede ausreichend weite horizontale Geste wechselt die Seite.</p><label for="swipeSpeed">Übergangsanimation</label><select id="swipeSpeed" onchange="saveSwipeSettings(swipeSettings.sensitivity,this.value)">'+options([['fast','Schnell · 200 ms'],['normal','Normal · 280 ms'],['soft','Sanft · 400 ms'],['off','Deaktiviert']],swipeSettings.speed)+'</select><p class="sub muted">Die Dauer bestimmt das Einrasten nach dem Loslassen. Bei deaktivierter Animation oder reduzierter Bewegung erfolgt der Wechsel wie bisher ohne Animation.</p>'+btn('Standardeinstellungen wiederherstellen',"saveSwipeSettings('normal','soft','dynamic')",'full');}
 const SPLASH_KEY='timelog.splash.v1', SPLASH_FADE_MS=300;
 const SPLASH_DURATIONS=[0.5,1,1.5,2,2.5,3,3.5,4,4.5,5];
 const SPLASH_ORDERS=['logo-first','text-first'];
@@ -644,7 +645,7 @@ function syncNavViewport(){
  updateHomeScroll(nav.getBoundingClientRect().top);
  recordNavGeometry('Viewport-Abgleich');
 }
-function queueViewportSync(){if(!viewportFrame)viewportFrame=requestAnimationFrame(syncNavViewport);}
+function queueViewportSync(){if(previewSurface)return;if(!viewportFrame)viewportFrame=requestAnimationFrame(syncNavViewport);}
 function settleNavViewport(){
  queueViewportSync();viewportTimers.forEach(clearTimeout);
  viewportTimers=[80,250,600,1200,2400].map(ms=>setTimeout(queueViewportSync,ms));
@@ -707,7 +708,8 @@ function ckmVisibilityControl(){return '<div class="appearance-divider"></div><h
 function setPalette(value){if(!['original','pastel'].includes(value))return;try{localStorage.setItem(PALETTE_KEY,value);}catch(e){error='Farbwahl konnte nicht lokal gespeichert werden.';syncUI();return;}palette=value;error='';render();}
 function openSettingsSection(section){if(!['','model','pause','appearance','backup','ckm','update','za'].includes(section)||pending)return;if(section==='za')zaSettingsMonth=month;settingsSection=section;error='';render();window.scrollTo(0,0);}
 
-const $=id=>document.getElementById(id);
+let previewSurface=null;
+const $=id=>previewSurface?previewSurface.querySelector('[id="'+id+'"]'):document.getElementById(id);
 const esc=v=>String(v==null?'':v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fmt=t=>new Date(t).toLocaleTimeString('de-AT',{hour:'2-digit',minute:'2-digit'});
 const longDay=d=>dayDate(d).toLocaleDateString('de-AT',{weekday:'long',day:'numeric',month:'long',year:'numeric'});
@@ -1187,7 +1189,8 @@ function previewCkm(){const el=$('ckmPreview');if(!el||!form)return;const st=$('
 const NAV_ICONS={"ckm":"<path d=\"M12 3 5.5 10.5H9L3 18h7v3h4v-3h7l-6-7.5h3.5z\"/>","home":"<path d=\"m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z\"/>","calendar":"<rect x=\"3\" y=\"5\" width=\"18\" height=\"16\" rx=\"2\"/><path d=\"M16 3v4M8 3v4M3 10h18M8 14h2m4 0h2m-8 4h2m4 0h2\"/>","reports":"<path d=\"M3 3v18h18M7 16v-5m5 5V7m5 9V4\"/>","settings":"<circle cx=\"12\" cy=\"12\" r=\"3\"/><path d=\"M9.78 4.73L10.33 2.55L13.67 2.55L14.22 4.73L15.57 5.29L17.51 4.14L19.86 6.49L18.71 8.43L19.27 9.78L21.45 10.33L21.45 13.67L19.27 14.22L18.71 15.57L19.86 17.51L17.51 19.86L15.57 18.71L14.22 19.27L13.67 21.45L10.33 21.45L9.78 19.27L8.43 18.71L6.49 19.86L4.14 17.51L5.29 15.57L4.73 14.22L2.55 13.67L2.55 10.33L4.73 9.78L5.29 8.43L4.14 6.49L6.49 4.14L8.43 5.29z\"/>"};
 function navIcon(p){return '<svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">'+NAV_ICONS[p]+'</svg>';}
 function profileRequired(){return '<p>Für die reguläre Arbeitszeit ist ein privates Arbeitszeitprofil erforderlich. CKM benötigt kein Profil.</p>'+btn('Privates Profil einrichten','openProfile()','full primary');}
-function render(){cancelTabSlide();document.documentElement.classList.remove('home-scroll-locked');cancelLayoutHold(true);if(page==='ckm'&&!ckmVisible){page='home';}applyTheme();document.body.dataset.palette=palette;$('nav').dataset.ckmVisible=String(ckmVisible);document.body.classList.toggle('calendar-compact',!!state.model&&page==='calendar');document.body.classList.toggle('home-compact',!!state.model&&page==='home');document.body.classList.toggle('reports-compact',!!state.model&&page==='reports');document.body.classList.toggle('ckm-compact',page==='ckm');const today=localDay(Date.now());$('heading').textContent={home:'Heute',calendar:'Kalender',reports:'Daten',settings:'Settings',ckm:'CKM'}[page];$('subtitle').textContent=page==='home'?today.slice(8,10)+'.'+today.slice(5,7)+'.'+today.slice(2,4):'';$('reportMonth').hidden=!(state.model&&page==='reports');$('reportMonth').innerHTML=state.model&&page==='reports'?monthBar():'';$('main').classList.toggle('month-swipe',!!state.model&&(page==='calendar'||page==='reports'));$('main').innerHTML=(!state.model&&['home','calendar','reports'].includes(page))?'<div class="card"><h2>Privates Arbeitszeitprofil erforderlich</h2><p>Importiere dein privates Profil, damit Sollzeit, Pausen und Abrechnungen korrekt berechnet werden. Die Datei bleibt auf diesem Gerät. CKM kann unabhängig davon über den eigenen Reiter verwendet werden.</p>'+btn('Privates Profil einrichten','openProfile()','full primary')+btn('Monatsimport · Historische Buchungen','openHistory()','full')+btn('Vorhandene JSON-Sicherung importieren','openImport()','full')+btn('Vorhandene Daten sichern',"request({type:'json'})",'full')+'<p id="offlineStatus" class="sub muted">'+esc(offlineStatus)+'</p></div>':({home,calendar,reports,settings,ckm}[page])();prepareLayout();prepareReportFolds();$('nav').innerHTML=navItems().map(([p,t])=>'<button class="'+(page===p?'sel':'')+'" onclick="go(\''+p+'\')">'+navIcon(p)+'<span>'+t+'</span>'+'</button>').join('');document.querySelectorAll('#main button').forEach(b=>{if(/request\(|act\(|discard\(|openManualStart\(|openManualEnd\(|openPauseDays\(/ .test(b.getAttribute('onclick')||''))b.dataset.write='1';});syncUI();live();recordNavGeometry('Render');queueViewportSync();}
+function mainPageMarkup(){return (!state.model&&['home','calendar','reports'].includes(page))?'<div class="card"><h2>Privates Arbeitszeitprofil erforderlich</h2><p>Importiere dein privates Profil, damit Sollzeit, Pausen und Abrechnungen korrekt berechnet werden. Die Datei bleibt auf diesem Gerät. CKM kann unabhängig davon über den eigenen Reiter verwendet werden.</p>'+btn('Privates Profil einrichten','openProfile()','full primary')+btn('Monatsimport · Historische Buchungen','openHistory()','full')+btn('Vorhandene JSON-Sicherung importieren','openImport()','full')+btn('Vorhandene Daten sichern',"request({type:'json'})",'full')+'<p id="offlineStatus" class="sub muted">'+esc(offlineStatus)+'</p></div>':({home,calendar,reports,settings,ckm}[page])();}
+function render(){cancelTabSlide();document.documentElement.classList.remove('home-scroll-locked');cancelLayoutHold(true);if(page==='ckm'&&!ckmVisible){page='home';}applyTheme();document.body.dataset.palette=palette;$('nav').dataset.ckmVisible=String(ckmVisible);document.body.classList.toggle('calendar-compact',!!state.model&&page==='calendar');document.body.classList.toggle('home-compact',!!state.model&&page==='home');document.body.classList.toggle('reports-compact',!!state.model&&page==='reports');document.body.classList.toggle('ckm-compact',page==='ckm');const today=localDay(Date.now());$('heading').textContent={home:'Heute',calendar:'Kalender',reports:'Daten',settings:'Settings',ckm:'CKM'}[page];$('subtitle').textContent=page==='home'?today.slice(8,10)+'.'+today.slice(5,7)+'.'+today.slice(2,4):'';$('reportMonth').hidden=!(state.model&&page==='reports');$('reportMonth').innerHTML=state.model&&page==='reports'?monthBar():'';$('main').classList.toggle('month-swipe',!!state.model&&(page==='calendar'||page==='reports'));$('main').innerHTML=mainPageMarkup();prepareLayout();prepareReportFolds();$('nav').innerHTML=navItems().map(([p,t])=>'<button class="'+(page===p?'sel':'')+'" onclick="go(\''+p+'\')">'+navIcon(p)+'<span>'+t+'</span>'+'</button>').join('');document.querySelectorAll('#main button').forEach(b=>{if(/request\(|act\(|discard\(|openManualStart\(|openManualEnd\(|openPauseDays\(/ .test(b.getAttribute('onclick')||''))b.dataset.write='1';});syncUI();live();recordNavGeometry('Render');queueViewportSync();}
 function field(label,id,type,value,extra=''){return '<label for="'+id+'">'+esc(label)+'</label><input id="'+id+'" type="'+type+'" value="'+esc(value)+'" '+extra+'>';}
 function noteField(note){return '<label for="fNote">Notiz</label><textarea id="fNote" maxlength="1000">'+esc(note)+'</textarea>';}
 function openForm(title,body,kind,id){if(pending)return;cancelTabSlide();form={kind,id};$('overlay').innerHTML='<div class="row dialog-header"><h2>'+esc(title)+'</h2><button class="dialog-close" onclick="closeForm()" aria-label="'+(kind==='manualEnd'?'Abbrechen':'Schließen')+'">'+(kind==='manualEnd'?'Abbrechen':'Schließen')+'</button></div><div class="card">'+body+'<p id="formError" class="error"></p>'+(kind?'<button data-write class="full primary" onclick="submitForm()">'+(kind==='manualStart'?'Arbeit starten':kind==='manualEnd'?'Buchung bestätigen':'Speichern')+'</button>':'')+(id&&['entry','credit','ckmEntry'].includes(kind)?'<button id="deleteButton" data-write class="full danger" onclick="deleteForm()">Löschen</button><div id="deleteConfirm" class="confirmbox hidden"><p>Buchung dauerhaft löschen?</p><button data-write class="full danger" onclick="confirmDelete()">Endgültig löschen</button><button class="full" onclick="cancelDelete()">Abbrechen</button></div>':'')+'</div>';$('overlay').classList.remove('hidden');$('overlay').scrollTop=0;syncUI();}
@@ -1361,9 +1364,8 @@ function updateReportScroll(navTop){
  root.classList.toggle('report-scroll-locked',lock);
  if(lock&&window.scrollY!==0)window.scrollTo(0,0);
 }
-function prepareReportFolds(){
- document.documentElement.classList.remove('report-scroll-locked');
- document.body.classList.remove('reports-all-folded');
+function prepareReportFolds(preview=false){
+ if(!preview){document.documentElement.classList.remove('report-scroll-locked');document.body.classList.remove('reports-all-folded');}
  if(page!=='reports'||!state.model)return;
  const region=layoutRegions.find(r=>r.id==='reports'),closed=readReportFolds();
  for(const group of region?.groups||[]){
@@ -1376,14 +1378,14 @@ function prepareReportFolds(){
   while(heading.firstChild)toggle.appendChild(heading.firstChild);
   const arrow=document.createElement('span');arrow.className='report-fold-chevron';arrow.setAttribute('aria-hidden','true');toggle.appendChild(arrow);heading.appendChild(toggle);
   const display=()=>{const folded=closed.has(group.id);panel.hidden=folded;toggle.setAttribute('aria-expanded',String(!folded));card.classList.toggle('report-fold-closed',folded);};
-  display();toggle.addEventListener('click',()=>{
+  display();if(!preview)toggle.addEventListener('click',()=>{
    if(page!=='reports'||layoutHold?.active||layoutBlockTouch)return;
    if(closed.has(group.id))closed.delete(group.id);else closed.add(group.id);
    display();try{localStorage.setItem(REPORT_FOLD_KEY,JSON.stringify([...closed]));}catch{error='Klappzustand konnte nicht dauerhaft gespeichert werden.';syncUI();}
    updateReportScroll($('nav').getBoundingClientRect().top);queueViewportSync();
   });
  }
- updateReportScroll($('nav').getBoundingClientRect().top);
+ if(!preview)updateReportScroll($('nav').getBoundingClientRect().top);
 }
 
 function layoutRect(group){const rects=group.nodes.map(n=>n.getBoundingClientRect()),visible=rects.filter(r=>r.width>0&&r.height>0),rs=visible.length?visible:rects;return {left:Math.min(...rs.map(r=>r.left)),right:Math.max(...rs.map(r=>r.right)),top:Math.min(...rs.map(r=>r.top)),bottom:Math.max(...rs.map(r=>r.bottom))};}
@@ -1496,7 +1498,7 @@ function setupBackSwipe(){
 let tabSlide=null;
 function cancelTabSlide(){const previous=tabSlide;tabSlide=null;if(previous){previous.animations.forEach(a=>a.cancel());previous.layer.remove();}}
 let tabSnapshotCSS=null;
-function tabSnapshot(surface,top){
+function tabSnapshot(surface,top,target=null){
  const rect=surface.getBoundingClientRect(),host=document.createElement('div');host.className='tab-push-panel';host.setAttribute('aria-hidden','true');host.inert=true;
  const shadow=host.attachShadow({mode:'closed'}),css=document.createElement('style');
  if(tabSnapshotCSS===null)tabSnapshotCSS=Array.from(document.querySelectorAll('head style')).map(n=>n.textContent).join('\n').replace(/:root\b/g,'html');
@@ -1511,6 +1513,22 @@ function tabSnapshot(surface,top){
  if(header&&headerCopy&&getComputedStyle(header).position==='sticky'){
   const offset=header.getBoundingClientRect().top-rect.top-(parseFloat(getComputedStyle(surface).paddingTop)||0)-(parseFloat(getComputedStyle(header).marginTop)||0);
   headerCopy.style.position='relative';headerCopy.style.top=offset+'px';
+ }
+ if(target){
+  const savedView={page,settingsSection,month,selected,showWeekends,layoutRegions,zaDisplayMode,forecastCache,zaPlanningCache,error};
+  try{
+   page=target;settingsSection='';error='';
+   if(target==='calendar'||target==='reports'){selected=localDay(Date.now());month=selected.slice(0,7);if(target==='calendar')showWeekends=calendarDefaultDays===7;}
+   for(const [cls,on] of [['home-compact',!!state.model&&target==='home'],['calendar-compact',!!state.model&&target==='calendar'],['reports-compact',!!state.model&&target==='reports'],['ckm-compact',target==='ckm']])body.classList.toggle(cls,on);
+   body.classList.remove('reports-all-folded');root.classList.remove('home-scroll-locked','report-scroll-locked','home-forecast-inline');
+   copy.style.top=-top+'px';copy.style.height='auto';copy.style.minHeight='0';
+   if(headerCopy){headerCopy.style.removeProperty('position');headerCopy.style.removeProperty('top');}
+   previewSurface=copy;
+   const today=localDay(Date.now());$('heading').textContent={home:'Heute',calendar:'Kalender',reports:'Daten',settings:'Settings',ckm:'CKM'}[target];$('subtitle').textContent=target==='home'?today.slice(8,10)+'.'+today.slice(5,7)+'.'+today.slice(2,4):'';
+   $('error').textContent='';$('reportMonth').hidden=!(state.model&&target==='reports');$('reportMonth').innerHTML=state.model&&target==='reports'?monthBar():'';
+   $('main').classList.toggle('month-swipe',!!state.model&&(target==='calendar'||target==='reports'));$('main').innerHTML=mainPageMarkup();prepareLayout();prepareReportFolds(true);live();
+   if(target==='reports')body.classList.toggle('reports-all-folded',!!state.model&&$('main').querySelectorAll('.report-fold-card.report-fold-closed').length===REPORT_FOLD_IDS.length);
+  }finally{previewSurface=null;({page,settingsSection,month,selected,showWeekends,layoutRegions,zaDisplayMode,forecastCache,zaPlanningCache,error}=savedView);}
  }
  for(const el of [root,body,copy,...copy.querySelectorAll('*')])for(const attr of Array.from(el.attributes))if(/^on/i.test(attr.name))el.removeAttribute(attr.name);
  body.append(copy);root.append(body);shadow.append(css,root);return host;
@@ -1539,32 +1557,74 @@ function swipeToTab(next,direction){
   slide.animation.onfinish=()=>{if(tabSlide===slide)cancelTabSlide();};
  }catch(e){animations.forEach(a=>a.cancel());layer.remove();}
 }
+// Drag on a read-only pair of snapshots; the actual route changes only on commit.
+function interactiveSwipeEnabled(){const speed=SWIPE_SPEED[swipeSettings.speed];return speed.out+speed.in>0&&!!$('page-scroll').attachShadow&&!!$('page-scroll').animate&&!window.matchMedia('(prefers-reduced-motion: reduce)').matches;}
+function beginTabDrag(direction){
+ const surface=$('page-scroll'),keys=navItems().map(([key])=>key),index=keys.indexOf(page),next=keys[(index+direction+keys.length)%keys.length];
+ const top=window.visualViewport?.offsetTop||0,width=document.documentElement.clientWidth,height=$('nav').getBoundingClientRect().top-top;
+ if(index<0||keys.length<2||width<1||height<1)return null;
+ const layer=document.createElement('div');layer.className='tab-push-layer';layer.setAttribute('aria-hidden','true');layer.inert=true;Object.assign(layer.style,{top:top+'px',width:width+'px',height:height+'px'});
+ try{const outgoing=tabSnapshot(surface,top),incoming=tabSnapshot(surface,top,next);layer.append(outgoing,incoming);document.body.append(layer);const slide={layer,animations:[],phase:'drag',direction,next,width,progress:0,outgoing,incoming};tabSlide=slide;moveTabDrag(slide,0);return slide;}catch(e){layer.remove();return null;}
+}
+function moveTabDrag(slide,dx){const progress=Math.max(0,Math.min(1,-slide.direction*dx/slide.width));slide.progress=progress;slide.outgoing.style.transform='translate3d('+(-slide.direction*slide.width*progress)+'px,0,0)';slide.incoming.style.transform='translate3d('+(slide.direction*slide.width*(1-progress))+'px,0,0)';}
+function settleTabDrag(slide,commit){
+ if(tabSlide!==slide)return;
+ const target=commit?1:0,speed=SWIPE_SPEED[swipeSettings.speed],duration=Math.round((speed.out+speed.in)*Math.abs(target-slide.progress));
+ const finish=()=>{if(tabSlide!==slide)return;const next=slide.next;cancelTabSlide();if(commit)go(next);};
+ if(!duration){finish();return;}
+ slide.phase='settle';const options={duration,easing:'cubic-bezier(.25,.65,.25,1)',fill:'both'};
+ try{for(const [panel,end] of [[slide.outgoing,-slide.direction*slide.width*target],[slide.incoming,slide.direction*slide.width*(1-target)]])slide.animations.push(panel.animate([{transform:panel.style.transform},{transform:'translate3d('+end+'px,0,0)'}],options));slide.animations[1].onfinish=finish;}catch(e){finish();}
+}
+// Preserve the document floor needed by iOS viewport recovery, but never scroll into
+// its artificial reserve. Only genuine content extending behind the nav can scroll.
+function contentScrollLimit(){const main=$('main'),surface=$('page-scroll'),nav=$('nav');if(!main||!surface||!nav||!nav.offsetHeight||form||document.activeElement?.matches('input,textarea,select,[contenteditable]')||window.visualViewport&&Math.abs(window.visualViewport.scale-1)>.01)return null;
+ const edge=Math.max(main.getBoundingClientRect().bottom,surface.querySelector('header').getBoundingClientRect().bottom)+window.scrollY+(parseFloat(getComputedStyle(surface).paddingBottom)||0);const limit=edge-nav.getBoundingClientRect().top;return Number.isFinite(limit)?Math.max(0,Math.ceil(limit)):null;}
+function setupMicroScrollGuard(){
+ const clamp=()=>{if(document.hidden||layoutHold?.active||tabSlide)return;const limit=contentScrollLimit();if(limit!==null&&(scrollY>limit+.5||scrollY<-.5))window.scrollTo(0,Math.max(0,Math.min(scrollY,limit)));};
+ window.addEventListener('scroll',clamp,{passive:true});
+ document.addEventListener('touchmove',e=>{if(e.touches.length!==1||!e.cancelable||e.target.closest('#overlay,#startup-splash,input,textarea,select,[contenteditable]')||layoutHold?.active)return;const limit=contentScrollLimit();if(limit===0)e.preventDefault();},{passive:false});
+}
 // One horizontal gesture owner. The month bar retains month paging; all other
 // app content and the navigation bar cycle through the visible main tabs.
+// Only recent movement counts as a fling; a held finger must not retain old velocity.
+function trackSwipeSample(g,x,t){if(!Number.isFinite(t))return;g.samples.push({x,t});g.samples=g.samples.filter(v=>t-v.t<=120).slice(-12);}
+function releaseTabDrag(g,dx,width,now){
+ const progress=Math.min(1,Math.abs(dx)/width),mode=swipeSettings.release;
+ if(mode==='area')return progress>.5;
+ if(mode==='direction')return Math.abs(dx)>=g.thresholds.distance;
+ if(progress>.5)return true;
+ if(Math.abs(dx)<g.thresholds.distance)return false;
+ const first=g.samples.find(v=>now-v.t>=12&&now-v.t<=120);
+ if(!first)return false;
+ const velocity=(g.x+dx-first.x)/(now-first.t);
+ return Math.sign(velocity)===Math.sign(dx)&&Math.abs(velocity)>=.55;
+}
 function setupNavSwipe(){
  let gesture=null,suppressClickUntil=0;
  const reset=()=>{gesture=null;};
+ const abort=()=>{reset();cancelTabSlide();};
  const same=g=>g&&tabSwipeAllowed()&&g.page===page&&g.section===settingsSection&&g.ckm===ckmVisible&&(g.kind!=='month'||g.month===month);
  document.addEventListener('touchstart',e=>{
-  reset();suppressClickUntil=0;cancelTabSlide();
+  abort();suppressClickUntil=0;
   if(!tabSwipeAllowed()||e.touches.length!==1||e.target.closest('#overlay,#startup-splash,input,textarea,select,[contenteditable],a'))return;
-  const t=e.touches[0];
-  if(isBackEdge(t.clientX)&&backSwipeTarget()&&!e.target.closest('#nav'))return;
+  const t=e.touches[0];if(isBackEdge(t.clientX)&&backSwipeTarget()&&!e.target.closest('#nav'))return;
   const kind=state.model&&(page==='calendar'||page==='reports')&&e.target.closest('.month-gesture')?'month':'tab';
   const thresholds=kind==='month'?SWIPE_SENSITIVITY.high:SWIPE_SENSITIVITY[swipeSettings.sensitivity];
-  gesture={id:t.identifier,x:t.clientX,y:t.clientY,page,section:settingsSection,ckm:ckmVisible,month,kind,thresholds,axis:false};
+  gesture={id:t.identifier,x:t.clientX,y:t.clientY,page,section:settingsSection,ckm:ckmVisible,month,kind,thresholds,samples:[{x:t.clientX,t:e.timeStamp}],axis:false,interactive:kind==='tab'&&interactiveSwipeEnabled()};
  },{passive:true});
  document.addEventListener('touchmove',e=>{
-  const g=gesture;if(!same(g)||e.touches.length!==1){reset();return;}
-  const t=e.touches[0];if(t.identifier!==g.id){reset();return;}
-  const x=Math.abs(t.clientX-g.x),y=Math.abs(t.clientY-g.y);
+  const g=gesture;if(!g)return;if(!same(g)||e.touches.length!==1){abort();return;}
+  const t=e.touches[0];if(t.identifier!==g.id){abort();return;}
+  const dx=t.clientX-g.x,x=Math.abs(dx),y=Math.abs(t.clientY-g.y);trackSwipeSample(g,t.clientX,e.timeStamp);
   if(!g.axis&&Math.max(x,y)>=12){if(y>1.2*x){reset();return;}if(x>=g.thresholds.lock&&x>g.thresholds.lockRatio*y)g.axis=true;}
-  if(g.axis&&e.cancelable)e.preventDefault();
+  if(!g.axis)return;if(e.cancelable)e.preventDefault();
+  if(g.interactive){const direction=dx<0?1:-1;if(tabSlide&&tabSlide.direction!==direction)cancelTabSlide();if(!tabSlide&&!beginTabDrag(direction)){g.interactive=false;return;}moveTabDrag(tabSlide,dx);}
  },{passive:false});
  document.addEventListener('touchend',e=>{
-  const g=gesture;reset();if(!same(g)||e.touches.length!==0)return;
-  const t=Array.from(e.changedTouches).find(t=>t.identifier===g.id);if(!t)return;
+  const g=gesture;reset();if(!g)return;if(!same(g)||e.touches.length!==0){if(g.axis)suppressClickUntil=performance.now()+500;cancelTabSlide();return;}
+  const t=Array.from(e.changedTouches).find(t=>t.identifier===g.id);if(!t){cancelTabSlide();return;}
   const dx=t.clientX-g.x,dy=t.clientY-g.y;
+  if(g.interactive&&tabSlide?.phase==='drag'){if(e.cancelable)e.preventDefault();suppressClickUntil=performance.now()+500;if(dx!==0&&tabSlide.direction!==(dx<0?1:-1)){cancelTabSlide();if(!beginTabDrag(dx<0?1:-1))return;}moveTabDrag(tabSlide,dx);trackSwipeSample(g,t.clientX,e.timeStamp);settleTabDrag(tabSlide,releaseTabDrag(g,dx,tabSlide.width,e.timeStamp));return;}
   if(Math.abs(dx)<g.thresholds.distance||Math.abs(dx)<g.thresholds.ratio*Math.abs(dy))return;
   if(e.cancelable)e.preventDefault();suppressClickUntil=performance.now()+500;
   const direction=dx<0?1:-1;
@@ -1572,11 +1632,10 @@ function setupNavSwipe(){
   const keys=navItems().map(([key])=>key),i=keys.indexOf(page);
   if(i>=0&&keys.length>1)swipeToTab(keys[(i+direction+keys.length)%keys.length],direction);
  },{passive:false});
- document.addEventListener('touchcancel',reset,{passive:true});
+ document.addEventListener('touchcancel',abort,{passive:true});
  document.addEventListener('click',e=>{if(e.detail!==0&&performance.now()<suppressClickUntil){e.preventDefault();e.stopImmediatePropagation();}},{capture:true});
- window.addEventListener('blur',()=>{reset();cancelTabSlide();});
- window.addEventListener('orientationchange',()=>{reset();cancelTabSlide();});
- document.addEventListener('visibilitychange',()=>{if(document.hidden){reset();cancelTabSlide();}});
+ window.addEventListener('blur',abort);window.addEventListener('orientationchange',abort);window.addEventListener('resize',abort);
+ document.addEventListener('visibilitychange',()=>{if(document.hidden)abort();});
 }
 
 
@@ -1740,5 +1799,5 @@ function finishStartupSplash(immediate=false){
  splash.addEventListener('transitionend',event=>{if(event.target===splash&&event.propertyName==='opacity')splash.remove();});
  setTimeout(()=>splash.remove(),fade+100);
 }
-async function init(){const minimum=minimumStartupDisplay();let failed=false;try{applyTheme();setupSystemTheme();db=await openDB();const loaded=await readState();state=loaded||emptyState();saved=state.revision;status='Lokal gespeichert';page='home';settingsSection='';setupStableNavScroll();render();setupNavViewport();setupLayoutDrag();setupBackSwipe();setupNavSwipe();setInterval(live,250);offlineSetup();await minimum.promise;}catch(e){failed=true;if(db)db.close();db=null;status='Speicher nicht verfügbar';error=String(e.message||e);$('heading').textContent='Speicherfehler';$('main').textContent='Es wird nichts überschrieben. Bitte App erneut öffnen.';syncUI();}finally{minimum.cancel();finishStartupSplash(failed);}}
+async function init(){const minimum=minimumStartupDisplay();let failed=false;try{applyTheme();setupSystemTheme();db=await openDB();const loaded=await readState();state=loaded||emptyState();saved=state.revision;status='Lokal gespeichert';page='home';settingsSection='';setupStableNavScroll();render();setupNavViewport();setupLayoutDrag();setupBackSwipe();setupNavSwipe();setupMicroScrollGuard();setInterval(live,250);offlineSetup();await minimum.promise;}catch(e){failed=true;if(db)db.close();db=null;status='Speicher nicht verfügbar';error=String(e.message||e);$('heading').textContent='Speicherfehler';$('main').textContent='Es wird nichts überschrieben. Bitte App erneut öffnen.';syncUI();}finally{minimum.cancel();finishStartupSplash(failed);}}
 init();
