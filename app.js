@@ -1,7 +1,7 @@
 
-// TimeLog 3.3.7 — offline PWA; model parameters are imported locally.
+// TimeLog 3.3.8 — offline PWA; model parameters are imported locally.
 
-const VERSION = '3.3.7';
+const VERSION = '3.3.8';
 const MIN = 60000;
 function emptyState() { return {schema:1, revision:0, active:null, entries:[], credits:[], openings:{}}; }
 function assert(ok, message) { if (!ok) throw new Error(message); }
@@ -872,7 +872,7 @@ function comparisonProgress(bar,percentEl,t,target,reset,timeline=progressSegmen
 function progressLegend(){return '<div class="progress-legend" aria-label="Farblegende"><span><i class="progress-work"></i>Arbeit</span><span><i class="progress-pause"></i>Pause</span><span><i class="progress-absence"></i>Abwesenheit</span></div>';}
 function dayProgressMarkup(prefix=''){
  const id=s=>prefix?prefix+s[0].toUpperCase()+s.slice(1):s;
- return '<div class="home-progress day-progress"><div class="home-progress-row"><div class="track" role="progressbar" aria-label="Soll-Fortschritt inkl. Pause" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div id="'+id('bar')+'" class="bar comparison-bar"></div></div><span id="'+id('barPercent')+'" class="progress-percent">0%</span></div><small id="'+id('target')+'"></small><div class="home-progress-row"><div class="track regular-track" role="progressbar" aria-label="Fortschritt der regulären Zeit inkl. Pause" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div id="'+id('regularBar')+'" class="bar regular-bar comparison-bar"></div></div><span id="'+id('regularPercent')+'" class="progress-percent">0%</span></div><small id="'+id('regularTarget')+'"></small>'+progressLegend()+'</div>';
+ return '<div class="home-progress day-progress"><div class="home-progress-row"><div class="track" role="progressbar" aria-label="Soll-Fortschritt inkl. Pause" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div id="'+id('bar')+'" class="bar comparison-bar"></div></div><span id="'+id('barPercent')+'" class="progress-percent">0%</span></div><small id="'+id('target')+'"></small><div class="home-progress-row"><div class="track regular-track" role="progressbar" aria-label="Fortschritt der regulären Zeit inkl. Pause" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div id="'+id('regularBar')+'" class="bar regular-bar comparison-bar"></div></div><span id="'+id('regularPercent')+'" class="progress-percent">0%</span></div><small id="'+id('regularTarget')+'"></small>'+progressLegend()+'<small id="'+id('absenceNote')+'" class="progress-absence-note" hidden></small></div>';
 }
 function updateDayProgress(t,prefix='',reset=false){
  const id=s=>prefix?prefix+s[0].toUpperCase()+s.slice(1):s,bar=$(id('bar')),regular=$(id('regularBar'));if(!bar||!regular)return;
@@ -881,6 +881,10 @@ function updateDayProgress(t,prefix='',reset=false){
  $(id('target')).textContent='Soll '+signed(t.d.target,false)+' · Gutschrift '+signed(t.d.credit,false);
  comparisonProgress(regular,$(id('regularPercent')),t,plan?.grossMinutes||0,reset,timeline);
  $(id('regularTarget')).textContent=plan?'Regelzeit inkl. Pause '+signed(plan.grossMinutes,false)+' · '+plan.times.join('–'):'Keine reguläre Arbeitszeit';
+ // A zero-minute or future absence must remain identifiable without inventing time credit.
+ const note=$(id('absenceNote')),today=localDay(t.now??Date.now());
+ const descriptions=t.d.cs.map(c=>CREDIT_TYPES[c.type]+': '+(c.vacationRange&&c.day>today?'geplant, noch nicht gutgeschrieben':signed(c.minutes,false)+(c.minutes===0?' · ohne Gutschrift':'')));
+ if(note){note.textContent=descriptions.join(' · ');note.hidden=!descriptions.length;}
  // On days without a denominator, still show actual booked segments, but no percentage.
  for(const [b,key,denominator] of [[bar,'barPercent',t.d.target],[regular,'regularPercent',plan?.grossMinutes||0]])if(!denominator&&!reset&&timeline.segments.length){b.style.width='100%';$(id(key)).textContent='–';b.parentElement.removeAttribute('aria-valuenow');}
 }
