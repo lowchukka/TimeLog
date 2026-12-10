@@ -1,7 +1,7 @@
 
-// TimeLog 3.3.8 — offline PWA; model parameters are imported locally.
+// TimeLog 3.3.10 — offline PWA; model parameters are imported locally.
 
-const VERSION = '3.3.8';
+const VERSION = '3.3.10';
 const MIN = 60000;
 function emptyState() { return {schema:1, revision:0, active:null, entries:[], credits:[], openings:{}}; }
 function assert(ok, message) { if (!ok) throw new Error(message); }
@@ -828,13 +828,24 @@ function regularDayPlan(day,s=state){
 // Display-only ordered segments. Fixed windows and current manual pauses have known
 // time positions. Legacy cumulative manual durations are approximated without altering data.
 function progressSegments(t,s=state){
- const result=[];let approximate=false;
+ const result=[];let approximate=false,excludedPauseMs=0;
  const append=(kind,ms)=>{if(ms<=0)return;const last=result[result.length-1];if(last&&last.kind===kind)last.ms+=ms;else result.push({kind,ms});};
  const w=t.a?activeFixedWindow(s):fixedWindow(t.day,s),bounds=w?windowBounds(w,t.day):null;
- const credits=t.d.cs.filter(c=>c.minutes>0&&(!c.vacationRange||c.day<=localDay(t.now??Date.now())));
+ const credits=t.d.cs.filter(c=>(c.minutes>0||(hasCreditInterval(c)&&c.pauseExcludedMinutes>0))&&(!c.vacationRange||c.day<=localDay(t.now??Date.now())));
  const items=t.progressEntries.map(e=>({start:e.start,entry:e})).concat(credits.filter(hasCreditInterval).map(c=>({start:c.absenceStart,credit:c}))).sort((a,b)=>a.start-b.start);
  for(const item of items){
-  if(item.credit){append('absence',item.credit.minutes*MIN);continue;}
+  if(item.credit){
+   const c=item.credit,excluded=Math.min(c.absenceEnd-c.absenceStart,Math.max(0,c.pauseExcludedMinutes||0)*MIN);
+   if(excluded){
+    const reference=fixedWindow(t.day,s),b=reference?windowBounds(reference,t.day):null;
+    const from=b?Math.max(c.absenceStart,b[0]):0,to=b?Math.min(c.absenceEnd,b[1]):0;
+    // Use the historical window only if it accounts for exactly the stored exclusion.
+    const exact=to-from===excluded,at=exact?from:c.absenceStart+Math.floor((c.absenceEnd-c.absenceStart-excluded)/2);
+    if(!exact)approximate=true;
+    append('absence',at-c.absenceStart);append('pause',excluded);append('absence',c.absenceEnd-at-excluded);excludedPauseMs+=excluded;
+   }else append('absence',c.minutes*MIN);
+   continue;
+  }
   const e=item.entry;
   const gross=Math.max(0,e.end-e.start),total=Math.min(gross,Math.max(0,e.pauseMs));if(!gross)continue;
   const intervals=[];let remaining=total;
@@ -850,19 +861,47 @@ function progressSegments(t,s=state){
   if(active&&active.pauseStart!==null)allocate(active.pauseStart,e.end,Math.min(total-auto,Math.max(0,e.end-active.pauseStart)));
   if(active&&active.pauseMs>0&&active.lastPauseEnd!==undefined){const desired=Math.min(active.pauseMs,remaining);const used=allocate(active.lastPauseEnd-desired,active.lastPauseEnd,desired);if(used!==desired)approximate=true;/* Only the cumulative duration is stored. */approximate=true;}
   if(auto&&bounds){const used=allocate(bounds[0],bounds[1],auto);if(used!==auto||auto!==windowOverlap(e.start,e.end,w,t.day))approximate=true;}
-  if(remaining>0){approximate=true;const fallbackEnd=active?Math.min(e.end,e.start+remaining):e.end;allocate(e.start,fallbackEnd,remaining);if(remaining>0)allocate(e.start,e.end,remaining);}
+  // Explicit imported times are display evidence, not a change to stored accounting.
+  if(!active&&remaining){
+   const m=String(e.note||'').match(/(?:^|[\s·])MP\s+([0-2]\d:[0-5]\d)\s*[–—-]\s*([0-2]\d:[0-5]\d)(?=$|[\s·])/u);
+   if(m&&validWindow([m[1],m[2]])){
+    const [from,to]=windowBounds([m[1],m[2]],t.day);
+    if(from>=e.start&&to<=e.end&&to-from===remaining&&!intervals.some(([a,b])=>from<b&&to>a))allocate(from,to,remaining);
+   }
+  }
+  // Historic automatic durations have no recorded position. The current configured
+  // lunch window is a display reference only, never a historic rule or data correction.
+  if(!active&&!bounds&&auto&&remaining){
+   const reference=configuredWindow(t.day,s);
+   if(reference){const [from,to]=windowBounds(reference,t.day);allocate(from,to,Math.min(auto,remaining));approximate=true;}
+  }
+  // A legacy manual duration matching an entire configured lunch window can use
+  // that window as a plausible reference; shorter or incompatible pauses remain unknown.
+  if(!active&&remaining&&!bounds){
+   const reference=configuredWindow(t.day,s);
+   if(reference){const [from,to]=windowBounds(reference,t.day);if(from>=e.start&&to<=e.end&&to-from===remaining&&!intervals.some(([a,b])=>from<b&&to>a)){allocate(from,to,remaining);approximate=true;}}
+  }
+  // Place any unknown remainder centrally in available work intervals, rather than
+  // inventing a pause at clock-out. Preserve all known intervals and exact durations.
+  if(remaining>0){
+   approximate=true;const gaps=[];let cursor=e.start;
+   for(const [a,b] of intervals.slice().sort((x,y)=>x[0]-y[0])){if(a>cursor)gaps.push([cursor,a]);cursor=Math.max(cursor,b);}
+   if(cursor<e.end)gaps.push([cursor,e.end]);
+   gaps.sort((a,b)=>(b[1]-b[0])-(a[1]-a[0])||a[0]-b[0]);
+   for(const [a,b] of gaps){if(!remaining)break;const n=Math.min(remaining,b-a),from=a+Math.floor((b-a-n)/2);allocate(from,from+n,n);}
+  }
   let cursor=e.start;for(const [a,b] of intervals.sort((x,y)=>x[0]-y[0])){append('work',a-cursor);append('pause',b-a);cursor=b;}append('work',e.end-cursor);
  }
  for(const c of credits.filter(c=>!hasCreditInterval(c)))append('absence',c.minutes*MIN);
- return {segments:result,approximate,untimed:credits.some(c=>!hasCreditInterval(c))};
+ return {segments:result,approximate,excludedPauseMs,untimed:credits.some(c=>!hasCreditInterval(c))};
 }
 function comparisonProgress(bar,percentEl,t,target,reset,timeline=progressSegments(t)){
  const segments=timeline.segments,amount=segments.reduce((n,v)=>n+v.ms,0);
- const percent=!reset&&target>0?Math.max(0,Math.min(100,amount/MIN/target*100)):0;
+ const percent=!reset&&target>0?Math.max(0,Math.min(100,(amount-(timeline.excludedPauseMs||0))/MIN/target*100)):0;
  let pos=0;const stops=[];
  for(const part of segments){const color='var(--comparison-'+part.kind+')',from=pos;pos+=part.ms;stops.push(color+' '+(from/amount*100)+'%',color+' '+(pos/amount*100)+'%');}
  bar.style.width=percent+'%';bar.style.setProperty('--progress-gradient',stops.length?'linear-gradient(to right,'+stops.join(',')+')':'var(--comparison-work)');
- const track=bar.parentElement,notes=[timeline.approximate?'Pausen ohne exakte Zeitlage werden näherungsweise positioniert.':'',timeline.untimed?'Gutschriften ohne Uhrzeit stehen am Ende.':''].filter(Boolean).join(' ');
+ const track=bar.parentElement,notes=[timeline.approximate?'Pausen ohne exakte Zeitlage werden näherungsweise positioniert.':'',timeline.untimed?'Gutschriften ohne Uhrzeit stehen am Ende.':'',timeline.excludedPauseMs?'Mittagspause innerhalb der Arztzeit nur grafisch enthalten.':''].filter(Boolean).join(' ');
  track.setAttribute('aria-valuenow',String(Math.round(percent)));
  const total=kind=>segments.filter(p=>p.kind===kind).reduce((n,p)=>n+p.ms,0);
  track.setAttribute('aria-valuetext',percentLabel(percent)+' · Arbeit '+signed(Math.floor(total('work')/MIN),false)+' · Pause '+signed(Math.floor(total('pause')/MIN),false)+' · Abwesenheit '+signed(Math.floor(total('absence')/MIN),false));track.title=notes;
@@ -872,7 +911,7 @@ function comparisonProgress(bar,percentEl,t,target,reset,timeline=progressSegmen
 function progressLegend(){return '<div class="progress-legend" aria-label="Farblegende"><span><i class="progress-work"></i>Arbeit</span><span><i class="progress-pause"></i>Pause</span><span><i class="progress-absence"></i>Abwesenheit</span></div>';}
 function dayProgressMarkup(prefix=''){
  const id=s=>prefix?prefix+s[0].toUpperCase()+s.slice(1):s;
- return '<div class="home-progress day-progress"><div class="home-progress-row"><div class="track" role="progressbar" aria-label="Soll-Fortschritt inkl. Pause" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div id="'+id('bar')+'" class="bar comparison-bar"></div></div><span id="'+id('barPercent')+'" class="progress-percent">0%</span></div><small id="'+id('target')+'"></small><div class="home-progress-row"><div class="track regular-track" role="progressbar" aria-label="Fortschritt der regulären Zeit inkl. Pause" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div id="'+id('regularBar')+'" class="bar regular-bar comparison-bar"></div></div><span id="'+id('regularPercent')+'" class="progress-percent">0%</span></div><small id="'+id('regularTarget')+'"></small>'+progressLegend()+'<small id="'+id('absenceNote')+'" class="progress-absence-note" hidden></small></div>';
+ return '<div class="home-progress day-progress"><div class="home-progress-row"><div class="track" role="progressbar" aria-label="Soll-Fortschritt inkl. Pause" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div id="'+id('bar')+'" class="bar comparison-bar"></div></div><span id="'+id('barPercent')+'" class="progress-percent">0%</span></div><small id="'+id('target')+'"></small><div class="home-progress-row"><div class="track regular-track" role="progressbar" aria-label="Fortschritt der regulären Zeit inkl. Pause" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div id="'+id('regularBar')+'" class="bar regular-bar comparison-bar"></div></div><span id="'+id('regularPercent')+'" class="progress-percent">0%</span></div><small id="'+id('regularTarget')+'"></small>'+progressLegend()+'<small id="'+id('absenceNote')+'" class="progress-absence-note" hidden></small><small id="'+id('pausePositionNote')+'" hidden></small></div>';
 }
 function updateDayProgress(t,prefix='',reset=false){
  const id=s=>prefix?prefix+s[0].toUpperCase()+s.slice(1):s,bar=$(id('bar')),regular=$(id('regularBar'));if(!bar||!regular)return;
@@ -885,6 +924,7 @@ function updateDayProgress(t,prefix='',reset=false){
  const note=$(id('absenceNote')),today=localDay(t.now??Date.now());
  const descriptions=t.d.cs.map(c=>CREDIT_TYPES[c.type]+': '+(c.vacationRange&&c.day>today?'geplant, noch nicht gutgeschrieben':signed(c.minutes,false)+(c.minutes===0?' · ohne Gutschrift':'')));
  if(note){note.textContent=descriptions.join(' · ');note.hidden=!descriptions.length;}
+ const pausePositionNote=$(id('pausePositionNote'));if(pausePositionNote){pausePositionNote.textContent=[timeline.approximate?'Pausen ohne gespeicherte Uhrzeit: Position näherungsweise.':'',timeline.excludedPauseMs?'Mittagspause in Arztzeit nur grafisch enthalten; keine zusätzliche Gutschrift.':''].filter(Boolean).join(' ');pausePositionNote.hidden=reset||(!timeline.approximate&&!timeline.excludedPauseMs);}
  // On days without a denominator, still show actual booked segments, but no percentage.
  for(const [b,key,denominator] of [[bar,'barPercent',t.d.target],[regular,'regularPercent',plan?.grossMinutes||0]])if(!denominator&&!reset&&timeline.segments.length){b.style.width='100%';$(id(key)).textContent='–';b.parentElement.removeAttribute('aria-valuenow');}
 }
@@ -1089,7 +1129,33 @@ function yearExtraMarkup(s,y,today){const r=yearExtras(s,y,today);return '<detai
 function openYearComparison(){const today=localDay(Date.now()),y=month.slice(0,4),years=availableReportYears(state,y,today);openForm('Jahresvergleich','<p class="sub muted">Laufendes Jahr bis heute, ältere Jahre vollständig. Ohne Sammelüberträge.</p>'+years.map(year=>{const r=yearExtras(state,year,today),a=annualReport(state,year,today);return '<h2>'+esc(year)+'</h2>'+extraRow('Netto-Arbeit',signed(r.work,false))+extraRow('Gearbeitete Tage',vacationDaysText(r.worked))+extraRow('Jahressaldo',signed(a.diff),color(a.diff))+extraRow('Urlaub',vacationDaysText(r.leave.used))+extraRow('Krankenstand',vacationDaysText(a.sick));}).join(''),null);}
 function ckmYearTotals(s,y){const es=ckmData(s).entries.filter(e=>e.day.startsWith(y+'-')&&e.day<=localDay(Date.now()));return es.reduce((r,e)=>{const a=ckmAmounts(e);for(const k of ['minutes','wage','tip','total'])r[k]+=a[k];r.count++;return r;},{minutes:0,wage:0,tip:0,total:0,count:0});}
 function ckmYearMarkup(y){const r=ckmYearTotals(state,y);return extraRow('Einträge',String(r.count))+extraRow('Arbeitsstunden',signed(r.minutes,false))+extraRow('Lohn',ckmEuro(r.wage)+' €')+extraRow('Trinkgeld',ckmEuro(r.tip)+' €',color(r.tip))+extraRow('Gesamtverdienst',ckmEuro(r.total)+' €')+extraRow('Effektiv pro Stunde',r.minutes?ckmEuro(Math.round(r.total*60/r.minutes))+' €':'–');}
-function ckmSeasonMarkup(key){const r=ckmSeasonTotals(state,key),x=ckmSeasons(state).find(x=>x.from.slice(0,4)===key);return '<div class="ckm-season-values">'+(x?'<p class="sub muted ckm-season-period">'+esc(x.from.split('-').reverse().join('.')+' – '+x.to.split('-').reverse().join('.'))+'</p>':'')+extraRow('Einträge',String(r.count))+extraRow('Arbeitstage',String(r.days))+extraRow('Frühschichten',String(r.early))+extraRow('Spätschichten',String(r.late))+extraRow('Arbeitsstunden',signed(r.minutes,false))+extraRow('Lohn',ckmEuro(r.wage)+' €')+extraRow('Trinkgeld',ckmEuro(r.tip)+' €',color(r.tip))+'<div class="ckm-season-total">'+extraRow('Gesamtverdienst',ckmEuro(r.total)+' €')+'<p class="sub muted ckm-season-effective">Effektiv pro Stunde · '+(r.minutes?ckmEuro(Math.round(r.total*60/r.minutes))+' €':'–')+'</p></div></div>';}
+// Season statistics are derived solely from saved entries; no schema or rate changes.
+function ckmAnalytics(entries){
+ const summarize=rows=>rows.reduce((r,e)=>{const a=ckmAmounts(e);for(const k of ['minutes','wage','tip','total'])r[k]+=a[k];r.count++;r.deficit+=Math.max(0,-a.tip);return r;},{minutes:0,wage:0,tip:0,total:0,count:0,deficit:0});
+ const all=summarize(entries),groups=['early','late'].map(shift=>({shift,...summarize(entries.filter(e=>e.shift===shift))}));
+ const byDay=new Map();for(const e of entries){if(!byDay.has(e.day))byDay.set(e.day,[]);byDay.get(e.day).push(e);}
+ const days=Array.from(byDay,([day,rows])=>({day,...summarize(rows)})).sort((a,b)=>a.day.localeCompare(b.day));
+ const records=['total','tip','effective'].map(kind=>{const value=e=>{const a=ckmAmounts(e);return kind==='effective'?a.total*60/a.minutes:a[kind];};const ranked=entries.slice().sort((a,b)=>value(b)-value(a)||a.day.localeCompare(b.day)||a.start.localeCompare(b.start));return ranked.length?{day:ranked[0].day,shift:ranked[0].shift,value:Math.round(value(ranked[0]))}:null;});
+ return {all,groups,days,records};
+}
+function ckmAnalyticsMarkup(entries){
+ const {all:a,groups,days,records}=ckmAnalytics(entries),money=n=>esc(ckmEuro(Math.round(n)))+' €',hour=n=>money(n)+'/h',date=d=>esc(d.slice(8)+'.'+d.slice(5,7)+'.'+d.slice(0,4)),pct=n=>esc((n*100).toLocaleString('de-AT',{minimumFractionDigits:1,maximumFractionDigits:1}))+' %';
+ const avg=(n,d)=>d?money(n/d):'–',perHour=(n,d)=>d?hour(n*60/d):'–';
+ const track=(w,t,max,cls='')=>{const paid=Math.max(0,Math.min(w,w+t)),tip=Math.max(0,t),deficit=Math.max(0,-t);return '<div class="ckm-analytics-track '+cls+'" aria-hidden="true">'+(max>0?'<i class="ckm-a-wage" style="width:'+paid/max*100+'%"></i><i class="ckm-a-tip" style="width:'+tip/max*100+'%"></i><i class="ckm-a-deficit" style="width:'+deficit/max*100+'%"></i>':'')+'</div>';};
+ const metric=(label,value)=>'<div class="ckm-a-metric"><span class="muted">'+label+'</span><strong>'+value+'</strong></div>';
+ const section=(title,body)=>'<section class="card ckm-analytics-card"><h2>'+title+'</h2>'+body+'</section>';
+ if(!a.count)return section('Verdienstaufteilung','<p class="sub muted">Noch keine Einträge für diese Saison.</p>');
+ const legend='<div class="ckm-a-legend"><span><i class="ckm-a-wage"></i>Lohn</span><span><i class="ckm-a-tip"></i>Trinkgeld</span>'+(a.deficit?'<span><i class="ckm-a-deficit"></i>Fehlbetrag</span>':'')+'</div>';
+ const composition=section('Verdienstaufteilung',track(a.wage,a.tip,Math.max(a.wage,a.total),'ckm-a-composition')+legend+'<div class="ckm-a-metrics">'+metric('Lohn',money(a.wage)+(a.tip>=0&&a.total?'<small>'+pct(a.wage/a.total)+'</small>':''))+metric('Trinkgeld (Differenz)',money(a.tip)+(a.tip>=0&&a.total?'<small>'+pct(a.tip/a.total)+'</small>':''))+'</div>'+(a.deficit?'<p class="sub muted">Summe negativer Schichtdifferenzen: '+money(a.deficit)+'. Balken zeigt bezahlten Lohn, Netto-Trinkgeld bzw. ungedeckten Lohn.</p>':''));
+ const averages=section('Durchschnittswerte','<div class="ckm-a-metrics">'+metric('Verdienst / Schicht',avg(a.total,a.count))+metric('Trinkgeld / Schicht',avg(a.tip,a.count))+metric('Verdienst / Stunde',perHour(a.total,a.minutes))+metric('Trinkgeld / Stunde',perHour(a.tip,a.minutes))+metric('Schichtdauer',signed(Math.round(a.minutes/a.count),false))+'</div>');
+ const scale=Math.max(1,...groups.map(g=>g.minutes?Math.max(g.total,g.wage)*60/g.minutes:0));
+ const shifts=section('Früh- und Spätschicht',groups.map(g=>'<div class="ckm-a-shift"><div class="ckm-a-line"><strong>'+ckmShiftLabel(g.shift)+'</strong><strong>'+perHour(g.total,g.minutes)+'</strong></div>'+track(g.minutes?g.wage*60/g.minutes:0,g.minutes?g.tip*60/g.minutes:0,scale)+'<div class="ckm-a-metrics">'+metric('Schichten',String(g.count))+metric('Arbeitszeit',signed(g.minutes,false))+metric('Gesamtverdienst',money(g.total))+metric('Trinkgeld',money(g.tip))+metric('Trinkgeldanteil',g.total&&g.tip>=0?pct(g.tip/g.total):'–')+metric('Trinkgeld / Stunde',perHour(g.tip,g.minutes))+metric('Verdienst / Schicht',avg(g.total,g.count))+'</div></div>').join(''));
+ const dayMax=Math.max(1,...days.map(d=>Math.max(d.wage,d.total)));
+ const evolution=section('Verdienst pro Arbeitstag','<div class="ckm-a-chart" tabindex="0" aria-label="Verdienst nach Tagen, horizontal scrollbar">'+days.map(d=>{const paid=Math.min(d.wage,d.total),tip=Math.max(0,d.tip),deficit=Math.max(0,-d.tip);return '<div class="ckm-a-column" aria-label="'+date(d.day)+': '+money(d.total)+', Trinkgeld '+money(d.tip)+'"><small>'+esc(ckmEuro(d.total))+'</small><div class="ckm-a-plot"><div style="height:'+Math.max(d.wage,d.total)/dayMax*100+'%"><i class="ckm-a-deficit" style="flex:'+deficit+'"></i><i class="ckm-a-tip" style="flex:'+tip+'"></i><i class="ckm-a-wage" style="flex:'+paid+'"></i></div></div><small>'+esc(d.day.slice(8)+'.'+d.day.slice(5,7)+'.')+'</small></div>';}).join('')+'</div>'+legend+'<p class="sub muted">Tageswerte, gleiche Skala; bei vielen Tagen horizontal wischen.</p>');
+ const best=section('Saisonrekorde',records.map((r,i)=>'<div class="ckm-a-line"><span>'+['Höchster Verdienst','Höchstes Trinkgeld','Bester Stundenverdienst'][i]+'<small class="muted">'+date(r.day)+' · '+ckmShiftLabel(r.shift)+'</small></span><strong>'+(i===2?hour(r.value):money(r.value))+'</strong></div>').join(''));
+ return '<div class="ckm-analytics">'+composition+averages+shifts+evolution+best+'</div>';
+}
+function ckmSeasonMarkup(key){const r=ckmSeasonTotals(state,key),x=ckmSeasons(state).find(x=>x.from.slice(0,4)===key);return '<div class="ckm-season-values">'+(x?'<p class="sub muted ckm-season-period">'+esc(x.from.split('-').reverse().join('.')+' – '+x.to.split('-').reverse().join('.'))+'</p>':'')+extraRow('Einträge',String(r.count))+extraRow('Arbeitstage',String(r.days))+extraRow('Frühschichten',String(r.early))+extraRow('Spätschichten',String(r.late))+extraRow('Arbeitsstunden',signed(r.minutes,false))+extraRow('Lohn',ckmEuro(r.wage)+' €')+extraRow('Trinkgeld',ckmEuro(r.tip)+' €',color(r.tip))+'<div class="ckm-season-total">'+extraRow('Gesamtverdienst',ckmEuro(r.total)+' €')+'<p class="sub muted ckm-season-effective">Effektiv pro Stunde · '+(r.minutes?ckmEuro(Math.round(r.total*60/r.minutes))+' €':'–')+'</p></div></div>'+ckmAnalyticsMarkup(r.entries);}
 function openCkmSeason(preferred){if(pending||!db)return;const seasons=ckmSeasons(state),current=ckmCurrentSeason(state),keys=seasons.map(x=>x.from.slice(0,4));if(!keys.length||ckmSeasonEntries(state,'unassigned').length||preferred==='unassigned')keys.push('unassigned');const key=keys.includes(preferred)?preferred:current?current.from.slice(0,4):keys[0];openForm('CKM-Saisonstatistik','<label class="ckm-season-select-label" for="ckmSeasonSelect">Saison</label><select id="ckmSeasonSelect" onchange="showCkmSeason(this.value);this.blur()">'+keys.map(k=>'<option value="'+esc(k)+'"'+(k===key?' selected':'')+'>'+esc(k==='unassigned'?'Nicht zugeordnet':k)+'</option>').join('')+'</select><div id="ckmSeasonValues"></div>',null);form.readOnlySeason=true;const overlay=$('overlay');overlay.classList.add('ckm-season-overlay');overlay.querySelector('.dialog-close').remove();showCkmSeason(key);}
 function showCkmSeason(key){const holder=$('ckmSeasonValues'),overlay=$('overlay');holder.innerHTML=ckmSeasonMarkup(key);overlay.querySelector(':scope > .ckm-card')?.remove();const x=ckmSeasons(state).find(x=>x.from.slice(0,4)===key);overlay.insertAdjacentHTML('beforeend',ckmSeasonCard(x?ckmSeasonLabel(x):'Nicht zugeordnet',ckmSeasonEntries(state,key)));}
 // TimeLog closing check: local JSON comparison, no OCR or network.
