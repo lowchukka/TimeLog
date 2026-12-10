@@ -1,4 +1,4 @@
-const VERSION='3.3.12';
+const VERSION='3.3.13';
 const CACHE='arbeitszeit-'+VERSION;
 // One-time bridge from pre-update-button versions. Set false in subsequent releases.
 const BOOTSTRAP_ACTIVATE=false;

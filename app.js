@@ -1,7 +1,7 @@
 
-// TimeLog 3.3.12 — offline PWA; model parameters are imported locally.
+// TimeLog 3.3.13 — offline PWA; model parameters are imported locally.
 
-const VERSION = '3.3.12';
+const VERSION = '3.3.13';
 const MIN = 60000;
 function emptyState() { return {schema:1, revision:0, active:null, entries:[], credits:[], openings:{}}; }
 function assert(ok, message) { if (!ok) throw new Error(message); }
@@ -626,7 +626,16 @@ function syncNavViewport(){
  viewportFrame=0;
  if(document.hidden||form)return;
  const focused=document.activeElement;
- if(focused&&focused.matches('input,textarea,select,[contenteditable="true"]'))return;
+ if(focused&&focused.matches('input,textarea,select,[contenteditable="true"]')){
+  // Retain the existing nav position while editing; shrink only the internal scroll area
+  // if the visual viewport really contracts (e.g. the on-screen keyboard).
+  const vv=window.visualViewport,root=document.documentElement.style,previous=parseFloat(root.getPropertyValue('--visible-height'));
+  if(nativePageScroll()&&vv&&Math.abs(vv.scale-1)<=.01&&Number.isFinite(previous)&&previous-vv.height>120){
+   const height=Math.max(0,vv.offsetTop+vv.height-$('page-scroll').getBoundingClientRect().top);
+   if(height>=120)root.setProperty('--native-content-height',Math.round(height*100)/100+'px');
+  }
+  return;
+ }
  const nav=$('nav'),vv=window.visualViewport;
  if(!nav||!nav.offsetHeight)return;
  if(vv&&Math.abs(vv.scale-1)>0.01)return;
@@ -647,6 +656,12 @@ function syncNavViewport(){
   if(Math.abs(edge-after.bottom)<Math.abs(gap)){top=adjusted;}
   else root.setProperty('--visible-nav-top',t);
  }
+ // Native content scrolling, independent of the fixed navigation.
+ if(document.documentElement.classList.contains('nav-stable-scroll')){
+  const surface=$('page-scroll'),contentHeight=Math.max(0,nav.getBoundingClientRect().top-surface.getBoundingClientRect().top);
+  const value=Math.round(contentHeight*100)/100+'px';if(root.getPropertyValue('--native-content-height')!==value)root.setProperty('--native-content-height',value);
+  if(window.scrollY!==0)window.scrollTo(0,0);
+ }
  updateReportScroll(nav.getBoundingClientRect().top);
  updateHomeScroll(nav.getBoundingClientRect().top);
 }
@@ -663,8 +678,11 @@ function watchNavViewport(){
  const h=parseFloat(document.documentElement.style.getPropertyValue('--visible-height'));
  if(!Number.isFinite(h)||Math.abs(h-height)>1||Math.abs(nav.getBoundingClientRect().bottom-(offset+height))>1){queueViewportSync();}
 }
-// Keep short and long tabs in the same root-scroll layout in an installed iPhone PWA.
+// Match VinylLog: short and long tabs use one native content scroller in the installed iPhone PWA.
 // A document floor is NOT a navigation position: the latter always uses visualViewport.
+function nativePageScroll(){return document.documentElement.classList.contains('nav-stable-scroll');}
+function pageScrollY(){return nativePageScroll()?$('page-scroll').scrollTop:window.scrollY;}
+function scrollPageTo(y){if(nativePageScroll())$('page-scroll').scrollTo(0,y);else window.scrollTo(0,y);}
 function setupStableNavScroll(){
  const root=document.documentElement;
  const stable=/iPhone|iPod/.test(navigator.userAgent)&&(!!navigator.standalone||window.matchMedia('(display-mode: standalone)').matches);
@@ -705,7 +723,7 @@ function navItems(){return [['calendar','Kalender'],['reports','Daten'],['home',
 function ckmVisibilityControl(){return '<div class="appearance-divider"></div><h2>Navigation</h2><button class="ckm-switch" role="switch" aria-label="CKM anzeigen" aria-checked="'+ckmVisible+'" onclick="setCkmVisible('+(!ckmVisible)+')"><span>CKM anzeigen</span><span class="switch-track" aria-hidden="true"><i></i></span></button><p class="sub muted">Blendet den CKM-Reiter und die gelben CKM-Zeiten im Kalender ein oder aus. Einstellungen und gespeicherte Daten bleiben erhalten.</p>';}
 
 function setPalette(value){if(!['original','pastel'].includes(value))return;try{localStorage.setItem(PALETTE_KEY,value);}catch(e){error='Farbwahl konnte nicht lokal gespeichert werden.';syncUI();return;}palette=value;error='';render();}
-function openSettingsSection(section){if(!['','model','pause','appearance','backup','ckm','update','za'].includes(section)||pending)return;if(section==='za')zaSettingsMonth=month;settingsSection=section;error='';render();window.scrollTo(0,0);}
+function openSettingsSection(section){if(!['','model','pause','appearance','backup','ckm','update','za'].includes(section)||pending)return;if(section==='za')zaSettingsMonth=month;settingsSection=section;error='';render();scrollPageTo(0);}
 
 let previewSurface=null;
 const $=id=>previewSurface?previewSurface.querySelector('[id="'+id+'"]'):document.getElementById(id);
@@ -728,20 +746,20 @@ function go(p){
   selected=localDay(Date.now());month=selected.slice(0,7);
   if(next==='calendar')showWeekends=calendarDefaultDays===7;
  }
- settingsSection='';page=next;error='';render();window.scrollTo(0,0);
+ settingsSection='';page=next;error='';render();scrollPageTo(0);
 }
 // Keep the same visible card when replacing month-dependent content.
 function monthViewTop(){return page==='reports'?Math.max(0,$('page-scroll').querySelector('header').getBoundingClientRect().bottom):0;}
 function captureMonthScroll(){
- const y=Math.max(0,window.scrollY),top=monthViewTop(),region=layoutRegions.find(r=>r.id===page),group=y>0&&region?layoutCurrent(region).find(g=>layoutRect(g).bottom>top+1):null;
+ const y=Math.max(0,pageScrollY()),top=monthViewTop(),region=layoutRegions.find(r=>r.id===page),group=y>0&&region?layoutCurrent(region).find(g=>layoutRect(g).bottom>top+1):null;
  return {y,id:group?.id,offset:group?top-layoutRect(group).top:0,chartOpen:!!$('main').querySelector('.daily-target-card details[open]'),referenceOpen:!!$('main').querySelector('.monthly-reference[open]')};
 }
 function restoreMonthScroll(view){
  if(view.chartOpen){const d=$('main').querySelector('.daily-target-card details');if(d)d.open=true;}
  if(view.referenceOpen){const d=$('main').querySelector('.monthly-reference');if(d)d.open=true;}
  let y=view.y;const group=layoutRegions.find(r=>r.id===page)?.groups.find(g=>g.id===view.id);
- if(group&&view.y>0){const r=layoutRect(group);y=window.scrollY+r.top-monthViewTop()+Math.min(view.offset,Math.max(0,r.bottom-r.top-24));}
- window.scrollTo(0,Math.max(0,y));
+ if(group&&view.y>0){const r=layoutRect(group);y=pageScrollY()+r.top-monthViewTop()+Math.min(view.offset,Math.max(0,r.bottom-r.top-24));}
+ scrollPageTo(Math.max(0,y));
 }
 function shiftMonth(n){const view=captureMonthScroll();let [y,m]=month.split('-').map(Number);month=localDay(new Date(y,m-1+n,1,12).getTime()).slice(0,7);selected=month===localDay(Date.now()).slice(0,7)?localDay(Date.now()):month+'-01';render();restoreMonthScroll(view);}
 
@@ -1315,7 +1333,7 @@ function settings(){
 }
 function ckmShiftLabel(k){return k==='early'?'Früh':'Spät';}
 function ckmMonthName(){return dayDate(ckmMonth+'-01').toLocaleDateString('de-AT',{month:'long',year:'numeric'});}
-function shiftCkmMonth(n){if(pending)return;const [y,m]=ckmMonth.split('-').map(Number);ckmMonth=localDay(new Date(y,m-1+n,1,12).getTime()).slice(0,7);render();window.scrollTo(0,0);}
+function shiftCkmMonth(n){if(pending)return;const [y,m]=ckmMonth.split('-').map(Number);ckmMonth=localDay(new Date(y,m-1+n,1,12).getTime()).slice(0,7);render();scrollPageTo(0);}
 function ckmSettings(){const c=ckmData(state);return '<div class="report-row"><span>Stundenlohn</span><strong>'+esc(c.rateCents===null?'Nicht eingestellt':ckmEuro(c.rateCents)+' €/h')+'</strong></div>'+btn('Stundenlohn bearbeiten','openCkmConfig()','full')+'<p class="sub muted">Der Stundenlohn ist die Vorgabe für neue Einträge. Bestehende Schichten können einzeln oder ausdrücklich gemeinsam korrigiert werden.</p>'+ckmVisibilityControl()+ckmSeasonSettings();}
 function ckmSeasonSettings(){return '<div class="appearance-divider"></div><h2>Saisonverwaltung</h2>'+ckmSeasons(state).map(x=>'<div class="report-row"><span>'+esc(ckmSeasonLabel(x))+'</span><strong>'+esc(x.from.split('-').reverse().join('.')+' – '+x.to.split('-').reverse().join('.'))+'</strong></div>'+btn('Zeitraum bearbeiten',"openCkmSeasonConfig('"+x.from.slice(0,4)+"')",'full')).join('')+btn('Neue Saison anlegen','openCkmSeasonConfig()','full')+'<p class="sub muted">Von und Bis einschließlich. Buchungen außerhalb definierter Saisonen bleiben unter Nicht zugeordnet sichtbar. Die nächste Saison wird ab ihrem Beginn angezeigt.</p>'; }
 function openCkmSeasonConfig(year){if(pending||!db)return;const x=ckmSeasons(state).find(x=>x.from.slice(0,4)===year);openForm(x?'Saison '+year+' bearbeiten':'Neue CKM-Saison',field('Von','ckmSeasonFrom','date',x?.from||'','required')+field('Bis','ckmSeasonTo','date',x?.to||'','required')+'<p class="sub muted">Die Saison wird nach dem Beginnjahr benannt. Änderungen ordnen Buchungen anhand ihres Datums neu zu; keine Buchung wird gelöscht.</p>','ckmSeason',year);}
@@ -1622,7 +1640,7 @@ function layoutPreview(g){
 function beginLayoutDrag(g){
  if(layoutHold!==g||!layoutAllowed()||!g.group.nodes.every(n=>n.isConnected))return;
  g.active=true;document.body.classList.add('layout-dragging');layoutStartVisual(g);layoutPreview(g);
- const tick=()=>{if(layoutHold!==g)return;if(!layoutAllowed()||!g.r.parent.isConnected||page!==g.page){cancelLayoutHold(true);return;}const nav=$('nav').getBoundingClientRect(),bounds=g.r.scroller?.getBoundingClientRect(),top=Math.max(window.visualViewport?.offsetTop||0,bounds?bounds.top:monthViewTop()),edge=65,upper=top+edge,lower=(bounds?Math.min(bounds.bottom,window.visualViewport?.height||innerHeight):nav.top)-edge;let d=0;if(g.fy<upper)d=-Math.min(15,(upper-g.fy)/3);else if(g.fy>lower)d=Math.min(15,(g.fy-lower)/3);if(d&&Math.hypot(g.fx-g.x,g.fy-g.y)>=12){const scroller=g.r.scroller||window,old=g.r.scroller?scroller.scrollTop:scrollY;scroller.scrollBy(0,d);if((g.r.scroller?scroller.scrollTop:scrollY)!==old){g.scrolled=true;layoutPreview(g);}}g.raf=requestAnimationFrame(tick);};g.raf=requestAnimationFrame(tick);
+ const tick=()=>{if(layoutHold!==g)return;if(!layoutAllowed()||!g.r.parent.isConnected||page!==g.page){cancelLayoutHold(true);return;}const nav=$('nav').getBoundingClientRect(),bounds=g.r.scroller?.getBoundingClientRect(),top=Math.max(window.visualViewport?.offsetTop||0,bounds?bounds.top:monthViewTop()),edge=65,upper=top+edge,lower=(bounds?Math.min(bounds.bottom,window.visualViewport?.height||innerHeight):nav.top)-edge;let d=0;if(g.fy<upper)d=-Math.min(15,(upper-g.fy)/3);else if(g.fy>lower)d=Math.min(15,(g.fy-lower)/3);if(d&&Math.hypot(g.fx-g.x,g.fy-g.y)>=12){const scroller=g.r.scroller||(nativePageScroll()?$('page-scroll'):window),old=scroller===window?scrollY:scroller.scrollTop;scroller.scrollBy(0,d);if((scroller===window?scrollY:scroller.scrollTop)!==old){g.scrolled=true;layoutPreview(g);}}g.raf=requestAnimationFrame(tick);};g.raf=requestAnimationFrame(tick);
 }
 // Existing keyboard alternative stays independent of touch preview.
 function commitLayoutDrag(g){
@@ -1702,11 +1720,12 @@ function tabSnapshot(surface,top,target=null){
  // Recreate the current theme and per-tab selectors in an isolated tree.
  root.style.cssText+=';position:absolute;inset:0;width:100%;height:100%;min-height:0;overflow:visible;';
  body.style.cssText+=';position:absolute;inset:0;width:100%;max-width:none;height:100%;min-height:0;margin:0;padding:0;overflow:visible;display:block;';
- Object.assign(copy.style,{position:'absolute',top:(rect.top-top)+'px',left:rect.left+'px',width:rect.width+'px',height:rect.height+'px',minHeight:'0',margin:'0',overflow:'visible',transform:'none'});
+ const innerScroll=nativePageScroll()?surface.scrollTop:0;
+ Object.assign(copy.style,{position:'absolute',top:(rect.top-top-innerScroll)+'px',left:rect.left+'px',width:rect.width+'px',height:(nativePageScroll()?Math.max(rect.height,surface.scrollHeight):rect.height)+'px',minHeight:'0',margin:'0',overflow:'visible',transform:'none'});
  // A scrolled report has a sticky header; keep its actual viewport position.
  const header=surface.querySelector('header'),headerCopy=copy.querySelector('header');
  if(header&&headerCopy&&getComputedStyle(header).position==='sticky'){
-  const offset=header.getBoundingClientRect().top-rect.top-(parseFloat(getComputedStyle(surface).paddingTop)||0)-(parseFloat(getComputedStyle(header).marginTop)||0);
+  const offset=header.getBoundingClientRect().top-rect.top+innerScroll-(parseFloat(getComputedStyle(surface).paddingTop)||0)-(parseFloat(getComputedStyle(header).marginTop)||0);
   headerCopy.style.position='relative';headerCopy.style.top=offset+'px';
  }
  if(target){
@@ -1775,9 +1794,9 @@ function settleTabDrag(slide,commit){
 function contentScrollLimit(){const main=$('main'),surface=$('page-scroll'),nav=$('nav');if(!main||!surface||!nav||!nav.offsetHeight||form||document.activeElement?.matches('input,textarea,select,[contenteditable]')||window.visualViewport&&Math.abs(window.visualViewport.scale-1)>.01)return null;
  const edge=Math.max(main.getBoundingClientRect().bottom,surface.querySelector('header').getBoundingClientRect().bottom)+window.scrollY+(parseFloat(getComputedStyle(surface).paddingBottom)||0);const limit=edge-nav.getBoundingClientRect().top;return Number.isFinite(limit)?Math.max(0,Math.ceil(limit)):null;}
 function setupMicroScrollGuard(){
- const clamp=()=>{if(document.hidden||layoutHold?.active||tabSlide)return;const limit=contentScrollLimit();if(limit!==null&&(scrollY>limit+.5||scrollY<-.5))window.scrollTo(0,Math.max(0,Math.min(scrollY,limit)));};
+ const clamp=()=>{if(nativePageScroll()||document.hidden||layoutHold?.active||tabSlide)return;const limit=contentScrollLimit();if(limit!==null&&(scrollY>limit+.5||scrollY<-.5))window.scrollTo(0,Math.max(0,Math.min(scrollY,limit)));};
  window.addEventListener('scroll',clamp,{passive:true});
- document.addEventListener('touchmove',e=>{if(e.touches.length!==1||!e.cancelable||e.target.closest('#overlay,#startup-splash,input,textarea,select,[contenteditable]')||layoutHold?.active)return;const limit=contentScrollLimit();if(limit===0)e.preventDefault();},{passive:false});
+ document.addEventListener('touchmove',e=>{if(nativePageScroll()||e.touches.length!==1||!e.cancelable||e.target.closest('#overlay,#startup-splash,input,textarea,select,[contenteditable]')||layoutHold?.active)return;const limit=contentScrollLimit();if(limit===0)e.preventDefault();},{passive:false});
 }
 // One horizontal gesture owner. The navigation bar always cycles through tabs;
 // the setting only controls content swipes (month paging when disabled).
