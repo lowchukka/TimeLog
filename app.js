@@ -1,7 +1,7 @@
 
-// TimeLog 3.3.11 — offline PWA; model parameters are imported locally.
+// TimeLog 3.3.12 — offline PWA; model parameters are imported locally.
 
-const VERSION = '3.3.11';
+const VERSION = '3.3.12';
 const MIN = 60000;
 function emptyState() { return {schema:1, revision:0, active:null, entries:[], credits:[], openings:{}}; }
 function assert(ok, message) { if (!ok) throw new Error(message); }
@@ -1303,7 +1303,7 @@ function openFixedMonthAB(){
 function settings(){
  const today=localDay(Date.now()),back=btn('‹ Settings','openSettingsSection(\'\')','settings-back'),section=(title,body)=>back+'<div class="card"><h2>'+title+'</h2>'+body+'</div>';
  if(settingsSection==='model'||settingsSection==='pause')return section('Arbeitszeitmodell',state.model?modelDetails(state)+'<div class="appearance-divider"></div><h2>Pausenregelung</h2>'+effectivePauseSummary(state,today)+((state.pauseDaysHistory||[]).some(p=>p.from>today)?'<p class="sub muted">Änderung ab künftigem Datum vorgemerkt</p>':'')+btn('Pausenregelung bearbeiten','openPauseSettings()','full')+btn('Arbeitszeitmodell exportieren',"request({type:'profileExport'})",'full')+'<p class="sub muted">Private JSON-Datei mit Modell und Pausenregeln; ohne Buchungen oder CKM-Daten.</p>':profileRequired());
- if(settingsSection==='appearance')return section('Darstellung',themeControl()+'<p class="muted">Farbschema für Kalender und Buttons</p><div class="palette-options">'+[['original','Original'],['pastel','Pastell']].map(([key,label])=>'<button class="palette-choice" aria-pressed="'+(palette===key)+'" onclick="setPalette(\''+key+'\')"><span>'+label+'</span><span class="palette-swatches '+key+'"><i></i><i></i><i></i><i></i></span><span class="palette-mark">'+(palette===key?'✓':'')+'</span></button>').join('')+'</div><p class="sub muted">System folgt automatisch der Darstellung des Geräts. Original und Pastell sind unabhängig davon. Die Auswahl wird nur auf diesem Gerät gespeichert.</p>'+calendarDefaultControl()+swipeControl()+'<div class="appearance-divider"></div><h2>Kartenanordnung</h2><p class="sub muted">Block ca. eine halbe Sekunde gedrückt halten und verschieben. Auf Heute: Karten eines Paares seitlich tauschen, das gesamte Paar nach oben oder unten verschieben. Andere Raster über die Zwischenräume als Gruppe verschieben. Die Reihenfolge wird für jeden Bereich lokal gespeichert.</p>'+btn('Standardanordnung wiederherstellen','resetLayoutOrder()','full')+'<p class="sub muted">Setzt die Kartenanordnung auf Heute, Kalender, Daten und CKM zurück. Die Reihenfolge der Settings-Zeilen in APP und SYSTEM sowie Buchungen, Farben und übrige Einstellungen bleiben erhalten.</p>'+splashControl());
+ if(settingsSection==='appearance')return section('Darstellung',themeControl()+'<p class="muted">Farbschema für Kalender und Buttons</p><div class="palette-options">'+[['original','Original'],['pastel','Pastell']].map(([key,label])=>'<button class="palette-choice" aria-pressed="'+(palette===key)+'" onclick="setPalette(\''+key+'\')"><span>'+label+'</span><span class="palette-swatches '+key+'"><i></i><i></i><i></i><i></i></span><span class="palette-mark">'+(palette===key?'✓':'')+'</span></button>').join('')+'</div><p class="sub muted">System folgt automatisch der Darstellung des Geräts. Original und Pastell sind unabhängig davon. Die Auswahl wird nur auf diesem Gerät gespeichert.</p>'+calendarDefaultControl()+swipeControl()+'<div class="appearance-divider"></div><h2>Kartenanordnung</h2><p class="sub muted">Block ca. eine halbe Sekunde gedrückt halten und direkt verschieben. Andere Kacheln weichen währenddessen aus. Erst beim Loslassen wird die Reihenfolge gespeichert. Auf Heute: Karten eines Paares seitlich tauschen, das gesamte Paar nach oben oder unten verschieben. Andere Raster über die Zwischenräume als Gruppe verschieben. Die Reihenfolge wird für jeden Bereich lokal gespeichert.</p>'+btn('Standardanordnung wiederherstellen','resetLayoutOrder()','full')+'<p class="sub muted">Setzt die Kartenanordnung auf Heute, Kalender, Daten und CKM zurück. Die Reihenfolge der Settings-Zeilen in APP und SYSTEM sowie Buchungen, Farben und übrige Einstellungen bleiben erhalten.</p>'+splashControl());
  if(settingsSection==='za')return section('ZA-Konto',state.model?btn('ZA-Planung · Details','openZAPlanning()','full')+zaMonthFields()+'<p class="sub muted">Bearbeitet wird der offizielle ZA-Vormonatssaldo für den gewählten Abrechnungsmonat.</p><p id="zaMonthError" class="error"></p>'+btn('Saldo bearbeiten','editOpening()','full')+'<p class="sub muted">Geschäftsjahresabschluss: Abschlussmonat auswählen; Auszahlung und offizieller Schlussstand separat erfassen.</p>'+btn('Geschäftsjahresabschluss bearbeiten','editFiscalClosing()','full'):profileRequired());
  if(settingsSection==='ckm')return section('CKM',ckmSettings());
  if(settingsSection==='update')return section('App aktualisieren','<div class="report-row"><span>Installierte Version</span><strong>'+VERSION+'</strong></div><p class="sub muted">Nur öffentliche Programmdateien werden geladen. Deine Buchungen und Einstellungen bleiben lokal erhalten. Eine lokale JSON-Sicherung vor Updates wird empfohlen. Nach einem vorbereiteten Update die App im App-Umschalter vollständig schließen und erneut öffnen.</p><button id="updateButton" class="full primary" onclick="checkAppUpdate()"'+(updateBusy?' disabled':'')+'>Nach Updates suchen</button><p id="updateStatus" class="sub muted" role="status" aria-live="polite">'+esc(updateStatus)+'</p>');
@@ -1343,7 +1343,7 @@ function prepareLogAppHeader(){
  if(!back||!title)return;
  $('heading').textContent=title.textContent;title.remove();back.remove();
 }
-function render(){cancelTabSlide();document.documentElement.classList.remove('home-scroll-locked');cancelLayoutHold(true);if(page==='ckm'&&!ckmVisible){page='home';}applyTheme();document.body.dataset.palette=palette;$('nav').dataset.ckmVisible=String(ckmVisible);document.body.classList.toggle('calendar-compact',!!state.model&&page==='calendar');document.body.classList.toggle('home-compact',!!state.model&&page==='home');document.body.classList.toggle('reports-compact',!!state.model&&page==='reports');document.body.classList.toggle('ckm-compact',page==='ckm');const today=localDay(Date.now());$('heading').textContent={home:'Heute',calendar:'Kalender',reports:'Daten',settings:'Settings',ckm:'CKM'}[page];$('subtitle').textContent=page==='home'?today.slice(8,10)+'.'+today.slice(5,7)+'.'+today.slice(2,4):page==='ckm'?ckmSeasonSubtitle(state):'';$('reportMonth').hidden=!(state.model&&page==='reports');$('reportMonth').innerHTML=state.model&&page==='reports'?monthBar():'';$('main').classList.toggle('month-swipe',!!state.model&&(page==='calendar'||page==='reports'));$('main').innerHTML=mainPageMarkup();prepareLogAppHeader();prepareLayout();prepareReportFolds();$('nav').innerHTML=navItems().map(([p,t])=>'<button class="'+(page===p?'sel':'')+'" onclick="go(\''+p+'\')">'+navIcon(p)+'<span>'+t+'</span>'+'</button>').join('');document.querySelectorAll('#main button').forEach(b=>{if(/request\(|act\(|discard\(|openManualStart\(|openManualEnd\(|openPauseDays\(/ .test(b.getAttribute('onclick')||''))b.dataset.write='1';});syncUI();live();queueViewportSync();}
+function render(){cancelTabSlide();document.documentElement.classList.remove('home-scroll-locked');cancelLayoutHold(true);if(page==='ckm'&&!ckmVisible){page='home';}applyTheme();document.body.dataset.palette=palette;document.body.classList.toggle('settings-view',page==='settings');$('nav').dataset.ckmVisible=String(ckmVisible);document.body.classList.toggle('calendar-compact',!!state.model&&page==='calendar');document.body.classList.toggle('home-compact',!!state.model&&page==='home');document.body.classList.toggle('reports-compact',!!state.model&&page==='reports');document.body.classList.toggle('ckm-compact',page==='ckm');const today=localDay(Date.now());$('heading').textContent={home:'Heute',calendar:'Kalender',reports:'Daten',settings:'Settings',ckm:'CKM'}[page];$('subtitle').textContent=page==='home'?today.slice(8,10)+'.'+today.slice(5,7)+'.'+today.slice(2,4):page==='ckm'?ckmSeasonSubtitle(state):'';$('reportMonth').hidden=!(state.model&&page==='reports');$('reportMonth').innerHTML=state.model&&page==='reports'?monthBar():'';$('main').classList.toggle('month-swipe',!!state.model&&(page==='calendar'||page==='reports'));$('main').innerHTML=mainPageMarkup();prepareLogAppHeader();prepareLayout();prepareReportFolds();$('nav').innerHTML=navItems().map(([p,t])=>'<button class="'+(page===p?'sel':'')+'" onclick="go(\''+p+'\')">'+navIcon(p)+'<span>'+t+'</span>'+'</button>').join('');document.querySelectorAll('#main button').forEach(b=>{if(/request\(|act\(|discard\(|openManualStart\(|openManualEnd\(|openPauseDays\(/ .test(b.getAttribute('onclick')||''))b.dataset.write='1';});syncUI();live();queueViewportSync();}
 function field(label,id,type,value,extra=''){return '<label for="'+id+'">'+esc(label)+'</label><input id="'+id+'" type="'+type+'" value="'+esc(value)+'" '+extra+'>';}
 function noteField(note){return '<label for="fNote">Notiz</label><textarea id="fNote" maxlength="1000">'+esc(note)+'</textarea>';}
 function openForm(title,body,kind,id){if(pending)return;cancelLayoutHold();ckmSeasonLayout=null;cancelTabSlide();const gestureOnly=page==='settings'||['ckmConfig','ckmSeason'].includes(kind);form={kind,id,gestureOnly};$('overlay').classList.remove('ckm-season-overlay');$('overlay').classList.toggle('settings-gesture-overlay',gestureOnly);$('overlay').innerHTML='<div class="row dialog-header"><h2>'+esc(title)+'</h2><button class="dialog-close" onclick="closeForm()" aria-label="'+(kind==='manualEnd'?'Abbrechen':'Schließen')+'">'+(kind==='manualEnd'?'Abbrechen':'Schließen')+'</button></div><div class="card">'+body+'<p id="formError" class="error"></p>'+(kind?'<button data-write class="full primary" onclick="submitForm()">'+(kind==='manualStart'?'Arbeit starten':kind==='manualEnd'?'Buchung bestätigen':'Speichern')+'</button>':'')+(id&&['entry','credit','ckmEntry'].includes(kind)?'<button id="deleteButton" data-write class="full danger" onclick="deleteForm()">Löschen</button><div id="deleteConfirm" class="confirmbox hidden"><p>Buchung dauerhaft löschen?</p><button data-write class="full danger" onclick="confirmDelete()">Endgültig löschen</button><button class="full" onclick="cancelDelete()">Abbrechen</button></div>':'')+'</div>';if(gestureOnly)$('overlay').querySelector('.dialog-close')?.remove();$('overlay').classList.remove('hidden');$('overlay').scrollTop=0;syncUI();}
@@ -1427,6 +1427,7 @@ function backSwipeTarget(){
 // Local presentation preferences only. Canonical order is frozen at 3.0.61.
 const LAYOUT_KEY='timelog.layout.v1';
 const LAYOUT_DEFAULTS=Object.freeze({home:['timer','startpause','weekza','absence','actions'],homeStart:['start','pause'],homeSummary:['week','za'],calendar:['month','day','ckmDay'],reports:['overview','za','billing','absence','chart','annual','weeks'],reportMetrics:['target','actual','diff','credits'],reportBalance:['za','leave'],ckm:['summary','add','statistics','table'],ckmMetrics:['hours','wage','tip','total'],ckmSeasonStats:['summary','composition','averages','shifts','evolution','records'],settingsApp:['model','za','ckm'],settingsSystem:['appearance','backup','update']});
+const layoutAnimations=new WeakMap();
 let layoutRegions=[],ckmSeasonLayout=null,layoutHold=null,layoutBlockTouch=false,layoutClickUntil=0;
 function prepareCkmSeasonLayout(){
  const parent=$('ckmSeasonValues')?.querySelector('.ckm-analytics');ckmSeasonLayout=null;if(!parent)return;
@@ -1559,43 +1560,71 @@ function applyLayoutOrder(r,order,animate){
  const current=layoutCurrent(r),next=order.map(id=>r.groups.find(g=>g.id===id)).filter(Boolean);
  if(next.length!==current.length||current.every((g,i)=>g===next[i]))return;
  const nodes=current.flatMap(g=>g.nodes),rects=animate?new Map(nodes.map(n=>[n,n.getBoundingClientRect()])):null;
+ for(const n of nodes){layoutAnimations.get(n)?.cancel();layoutAnimations.delete(n);}
  // Keep non-sortable elements outside the groups; calendar month bar and grid move together.
  const marker=document.createComment('layout-slot');r.parent.insertBefore(marker,nodes[0]);for(const g of next)for(const n of g.nodes)r.parent.insertBefore(n,marker);marker.remove();
- if(rects&&!window.matchMedia('(prefers-reduced-motion: reduce)').matches)for(const n of nodes){const a=rects.get(n),b=n.getBoundingClientRect();if(n.animate&&(a.left!==b.left||a.top!==b.top))n.animate([{transform:'translate('+(a.left-b.left)+'px,'+(a.top-b.top)+'px)'},{transform:'none'}],{duration:190,easing:'ease-out'});}
+ if(rects&&!window.matchMedia('(prefers-reduced-motion: reduce)').matches)for(const n of nodes){const a=rects.get(n),b=n.getBoundingClientRect();if(n.animate&&(a.left!==b.left||a.top!==b.top))layoutAnimations.set(n,n.animate([{transform:'translate('+(a.left-b.left)+'px,'+(a.top-b.top)+'px)'},{transform:'none'}],{duration:160,easing:'ease-out'}));}
 }
 function layoutAllowed(){return !!db&&!pending&&(!form||form.readOnlySeason)&&!updateBusy&&!document.hidden;}
-function cancelLayoutHold(block=false){
- const g=layoutHold;layoutHold=null;if(!g)return;clearTimeout(g.timer);if(g.raf)cancelAnimationFrame(g.raf);if(g.active){g.group.nodes.forEach(n=>n.classList.remove('layout-picked'));g.ghost?.remove();g.marker?.remove();document.body.classList.remove('layout-dragging');layoutClickUntil=performance.now()+700;if(block)layoutBlockTouch=true;}
+function layoutClearGhost(g){
+ g.group.nodes.forEach(n=>n.classList.remove('layout-picked'));g.ghost?.remove();g.ghost=null;
+ for(const item of g.r.groups)for(const n of item.nodes){layoutAnimations.get(n)?.cancel();layoutAnimations.delete(n);}
+}
+function cancelLayoutHold(block=false,commit=false){
+ const g=layoutHold;layoutHold=null;if(!g)return;clearTimeout(g.timer);if(g.raf)cancelAnimationFrame(g.raf);
+ if(g.active){
+  const connected=g.r.parent.isConnected&&g.r.groups.every(item=>item.nodes.every(n=>n.parentElement===g.r.parent));
+  let ok=commit&&connected;
+  if(ok){const next=layoutCurrent(g.r).map(x=>x.id),full=layoutOrder(g.r.id);let i=0;const merged=full.map(id=>next.includes(id)?next[i++]:id);if(next.join('|')!==g.original.join('|'))ok=saveLayoutOrder(g.r.id,merged);}
+  layoutClearGhost(g);if(!ok&&connected){if(g.originalNodes?.every(n=>n.parentNode===g.r.parent)&&g.originalNodes.length===g.r.parent.childNodes.length){for(const n of g.originalNodes)g.r.parent.append(n);}else applyLayoutOrder(g.r,g.original,false);}
+  document.body.classList.remove('layout-dragging');layoutClickUntil=performance.now()+700;if(block)layoutBlockTouch=true;
+ }
 }
 function layoutCandidate(target,x,y){
  const el=target.closest('[data-layout-id]');if(!el)return null;
  const r=form?.readOnlySeason?(ckmSeasonLayout?.id===el.dataset.layoutRegion?ckmSeasonLayout:null):layoutRegions.find(r=>r.id===el.dataset.layoutRegion),group=r?.groups.find(g=>g.id===el.dataset.layoutId);if(!group||r.groups.length<2)return null;
- const rect=layoutRect(group);return {r,group,x,y,offsetX:(rect.left+rect.right)/2-x,offsetY:(rect.top+rect.bottom)/2-y,fx:x,fy:y,active:false,index:layoutCurrent(r).indexOf(group)};
+ return {r,group,x,y,fx:x,fy:y,active:false,index:layoutCurrent(r).indexOf(group)};
+}
+// Freeze destination centres in parent-relative coordinates; FLIP animations must never become targets.
+function layoutStartVisual(g){
+ const all=layoutCurrent(g.r);g.original=all.map(x=>x.id);g.originalNodes=Array.from(g.r.parent.childNodes);
+ for(const item of all)for(const n of item.nodes){layoutAnimations.get(n)?.cancel();layoutAnimations.delete(n);}
+ const p=g.r.parent.getBoundingClientRect(),r=layoutRect(g.group);
+ g.slots=all.map(item=>{const b=layoutRect(item);return {x:(b.left+b.right)/2-p.left,y:(b.top+b.bottom)/2-p.top,top:b.top-p.top,item};});
+ g.wide=!g.r.grid||r.right-r.left>=p.width*.8;g.rows=[];for(const slot of g.slots.filter(b=>b.item!==g.group)){const row=g.rows.at(-1);if(g.r.grid&&row&&Math.abs(row.top-slot.top)<3){row.count++;row.y=Math.max(row.y,slot.y);}else g.rows.push({top:slot.top,y:slot.y,count:1});}
+ g.offsetX=(r.left+r.right)/2-g.x;g.offsetY=(r.top+r.bottom)/2-g.y;
+ const ghost=document.createElement('div');ghost.className='layout-ghost';ghost.inert=true;ghost.setAttribute('aria-hidden','true');
+ Object.assign(ghost.style,{left:r.left+'px',top:r.top+'px',width:(r.right-r.left)+'px',height:(r.bottom-r.top)+'px'});
+ for(const n of g.group.nodes){
+  const box=n.getBoundingClientRect();if(!box.width||!box.height)continue;
+  const clone=n.cloneNode(true),src=[n,...n.querySelectorAll('*')],dst=[clone,...clone.querySelectorAll('*')];
+  for(let i=0;i<dst.length;i++){const c=dst[i],cs=getComputedStyle(src[i]);for(const prop of cs)c.style.setProperty(prop,cs.getPropertyValue(prop));for(const attr of [...c.attributes])if(attr.name==='id'||attr.name==='for'||attr.name==='name'||attr.name==='autofocus'||attr.name.startsWith('on')||attr.name.startsWith('data-'))c.removeAttribute(attr.name);if(c.matches('input,textarea,select')){c.value=src[i].value;if('checked' in c)c.checked=src[i].checked;}}
+  Object.assign(clone.style,{position:'absolute',inset:'auto',left:(box.left-r.left)+'px',top:(box.top-r.top)+'px',width:box.width+'px',height:box.height+'px',minWidth:'0',maxWidth:'none',minHeight:'0',maxHeight:'none',margin:'0',transform:'none',transition:'none',animation:'none',pointerEvents:'none'});
+  ghost.append(clone);
+ }
+ document.body.append(ghost);g.ghost=ghost;g.group.nodes.forEach(n=>n.classList.add('layout-picked'));
 }
 function layoutPreview(g){
  if(!g.active)return;
- // The two paired Home rows can be rearranged horizontally, or moved as
- // complete groups by dragging vertically after the long press.
- if((g.r.id==='homeStart'||g.r.id==='homeSummary'||g.r.id==='reportBalance')&&Math.abs(g.fy-g.y)>=18&&Math.abs(g.fy-g.y)>Math.abs(g.fx-g.x)*1.4){
-  const outer=layoutCandidate(g.r.parent,g.x,g.y);
-  if(outer){g.group.nodes.forEach(n=>n.classList.remove('layout-picked'));g.r=outer.r;g.group=outer.group;g.offsetX=outer.offsetX;g.offsetY=outer.offsetY;g.group.nodes.forEach(n=>n.classList.add('layout-picked'));g.ghost.textContent='↕ '+g.group.label;}
+ const dx=g.fx-g.x,dy=g.fy-g.y;
+ // Decide once which hierarchy is intended before moving any node.
+ if(!g.axis&&Math.hypot(dx,dy)>=12){g.axis=true;
+  if(['homeStart','homeSummary','reportBalance'].includes(g.r.id)&&Math.abs(dy)>=Math.abs(dx)*1.4){const outer=layoutCandidate(g.r.parent,g.x,g.y);if(outer){layoutClearGhost(g);g.r=outer.r;g.group=outer.group;layoutStartVisual(g);}}
  }
- const all=layoutCurrent(g.r),others=all.filter(x=>x!==g.group),cx=g.fx+g.offsetX,cy=g.r.scroller?g.fy:g.fy+g.offsetY;
- if(Math.hypot(g.fx-g.x,g.fy-g.y)<12&&!g.scrolled){g.index=all.indexOf(g.group);g.marker.hidden=true;}
- else if(g.r.grid){
-  let best=all[0],dist=Infinity;for(const item of all){const r=layoutRect(item),d=Math.hypot(cx-(r.left+r.right)/2,cy-(r.top+r.bottom)/2);if(d<dist){dist=d;best=item;}}
-  g.index=all.indexOf(best);const r=layoutRect(best);g.marker.hidden=best===g.group;Object.assign(g.marker.style,{left:r.left+'px',top:r.top+'px',width:(r.right-r.left)+'px',height:(r.bottom-r.top)+'px'});g.marker.className='layout-marker layout-grid-marker';
- }else{
-  g.index=others.filter(item=>{const r=layoutRect(item);return cy>(r.top+r.bottom)/2;}).length;
-  const next=others[g.index],prev=others[g.index-1],rect=layoutRect(next||prev);const at=next?rect.top:rect.bottom;g.marker.hidden=g.index===all.indexOf(g.group);Object.assign(g.marker.style,{left:rect.left+'px',top:(at-2)+'px',width:(rect.right-rect.left)+'px',height:'4px'});g.marker.className='layout-marker';
- }
- const vw=window.visualViewport?.width||innerWidth,vh=window.visualViewport?.height||innerHeight;const w=g.ghost.offsetWidth,h=g.ghost.offsetHeight;g.ghost.style.left=Math.max(4,Math.min(vw-w-4,g.fx-w/2))+'px';g.ghost.style.top=Math.max(4,Math.min(vh-h-4,g.fy+16))+'px';
+ g.ghost.style.transform=`translate3d(${dx}px,${dy}px,0)`;
+ if(!g.axis&&!g.scrolled)return;
+ const p=g.r.parent.getBoundingClientRect(),cx=g.fx+g.offsetX-p.left,cy=g.fy+g.offsetY-p.top,all=layoutCurrent(g.r),from=all.indexOf(g.group);let to=from;
+ if(g.wide){let count=0;for(const row of g.rows){const end=count+row.count;if(cy>row.y+(from>=end?-7:7))count=end;else break;}to=count;}
+ else {const distance=b=>Math.hypot(cx-b.x,cy-b.y);let best=g.slots[from];for(const b of g.slots)if(distance(b)<distance(best)-8)best=b;to=g.slots.indexOf(best);}
+ if(to===from||to<0)return;
+ const next=all.filter(x=>x!==g.group);next.splice(to,0,g.group);applyLayoutOrder(g.r,next.map(x=>x.id),true);
 }
 function beginLayoutDrag(g){
  if(layoutHold!==g||!layoutAllowed()||!g.group.nodes.every(n=>n.isConnected))return;
- g.active=true;g.group.nodes.forEach(n=>n.classList.add('layout-picked'));document.body.classList.add('layout-dragging');g.ghost=document.createElement('div');g.ghost.className='layout-ghost';g.ghost.setAttribute('aria-hidden','true');g.ghost.textContent='↕ '+g.group.label;g.marker=document.createElement('div');g.marker.className='layout-marker';g.marker.setAttribute('aria-hidden','true');document.body.append(g.marker,g.ghost);layoutPreview(g);
- const tick=()=>{if(layoutHold!==g)return;if(!layoutAllowed()){cancelLayoutHold(true);return;}const nav=$('nav').getBoundingClientRect(),bounds=g.r.scroller?.getBoundingClientRect(),top=Math.max(window.visualViewport?.offsetTop||0,bounds?bounds.top:monthViewTop()),edge=65,upper=top+edge,lower=(bounds?Math.min(bounds.bottom,window.visualViewport?.height||innerHeight):nav.top)-edge;let d=0;if(g.fy<upper)d=-Math.min(15,(upper-g.fy)/3);else if(g.fy>lower)d=Math.min(15,(g.fy-lower)/3);if(d&&Math.hypot(g.fx-g.x,g.fy-g.y)>=12){const scroller=g.r.scroller||window,old=g.r.scroller?scroller.scrollTop:scrollY;scroller.scrollBy(0,d);if((g.r.scroller?scroller.scrollTop:scrollY)!==old){g.scrolled=true;layoutPreview(g);}}g.raf=requestAnimationFrame(tick);};g.raf=requestAnimationFrame(tick);
+ g.active=true;document.body.classList.add('layout-dragging');layoutStartVisual(g);layoutPreview(g);
+ const tick=()=>{if(layoutHold!==g)return;if(!layoutAllowed()||!g.r.parent.isConnected||page!==g.page){cancelLayoutHold(true);return;}const nav=$('nav').getBoundingClientRect(),bounds=g.r.scroller?.getBoundingClientRect(),top=Math.max(window.visualViewport?.offsetTop||0,bounds?bounds.top:monthViewTop()),edge=65,upper=top+edge,lower=(bounds?Math.min(bounds.bottom,window.visualViewport?.height||innerHeight):nav.top)-edge;let d=0;if(g.fy<upper)d=-Math.min(15,(upper-g.fy)/3);else if(g.fy>lower)d=Math.min(15,(g.fy-lower)/3);if(d&&Math.hypot(g.fx-g.x,g.fy-g.y)>=12){const scroller=g.r.scroller||window,old=g.r.scroller?scroller.scrollTop:scrollY;scroller.scrollBy(0,d);if((g.r.scroller?scroller.scrollTop:scrollY)!==old){g.scrolled=true;layoutPreview(g);}}g.raf=requestAnimationFrame(tick);};g.raf=requestAnimationFrame(tick);
 }
+// Existing keyboard alternative stays independent of touch preview.
 function commitLayoutDrag(g){
  const current=layoutCurrent(g.r),from=current.indexOf(g.group);if(g.index===from)return;
  const visible=current.filter(x=>x!==g.group);visible.splice(g.index,0,g.group);const next=visible.map(x=>x.id),full=layoutOrder(g.r.id);let i=0;const merged=full.map(id=>next.includes(id)?next[i++]:id);
@@ -1617,12 +1646,12 @@ function setupLayoutDrag(){
  document.addEventListener('touchend',e=>{
   if(layoutBlockTouch){stop(e);if(!e.touches.length){layoutBlockTouch=false;layoutClickUntil=performance.now()+700;}return;}
   const g=layoutHold;if(!g)return;if(!g.active){cancelLayoutHold();return;}stop(e);const t=Array.from(e.changedTouches).find(t=>t.identifier===g.id),valid=t&&!e.touches.length&&layoutAllowed()&&page===g.page;
-  if(valid){g.fx=t.clientX;g.fy=t.clientY;layoutPreview(g);}cancelLayoutHold();if(valid)commitLayoutDrag(g);
+  if(valid){g.fx=t.clientX;g.fy=t.clientY;layoutPreview(g);}cancelLayoutHold(false,!!valid);
  },{capture:true,passive:false});
  document.addEventListener('touchcancel',e=>{const active=layoutHold?.active;if(active||layoutBlockTouch){stop(e);layoutClickUntil=performance.now()+700;}cancelLayoutHold();layoutBlockTouch=false;},{capture:true,passive:false});
  document.addEventListener('contextmenu',e=>{if(layoutHold||layoutBlockTouch||e.target.closest('#nav'))stop(e);},{capture:true});
  document.addEventListener('click',e=>{if(layoutHold?.active||layoutBlockTouch||(e.detail!==0&&performance.now()<layoutClickUntil))stop(e);},{capture:true});
- window.addEventListener('blur',()=>cancelLayoutHold(true));document.addEventListener('visibilitychange',()=>{if(document.hidden)cancelLayoutHold(true);});
+ window.addEventListener('blur',()=>cancelLayoutHold(true));window.addEventListener('resize',()=>cancelLayoutHold(true));window.addEventListener('orientationchange',()=>cancelLayoutHold(true));document.addEventListener('keydown',e=>{if(e.key==='Escape'&&layoutHold?.active){e.preventDefault();e.stopImmediatePropagation();cancelLayoutHold(true);}},true);document.addEventListener('visibilitychange',()=>{if(document.hidden)cancelLayoutHold(true);});
 }
 
 function setupBackSwipe(){
@@ -1685,7 +1714,7 @@ function tabSnapshot(surface,top,target=null){
   try{
    page=target;settingsSection='';error='';
    if(target==='calendar'||target==='reports'){selected=localDay(Date.now());month=selected.slice(0,7);if(target==='calendar')showWeekends=calendarDefaultDays===7;}
-   for(const [cls,on] of [['home-compact',!!state.model&&target==='home'],['calendar-compact',!!state.model&&target==='calendar'],['reports-compact',!!state.model&&target==='reports'],['ckm-compact',target==='ckm']])body.classList.toggle(cls,on);
+   for(const [cls,on] of [['home-compact',!!state.model&&target==='home'],['calendar-compact',!!state.model&&target==='calendar'],['reports-compact',!!state.model&&target==='reports'],['ckm-compact',target==='ckm'],['settings-view',target==='settings']])body.classList.toggle(cls,on);
    body.classList.remove('reports-all-folded');root.classList.remove('home-scroll-locked','report-scroll-locked','home-forecast-inline');
    copy.style.top=-top+'px';copy.style.height='auto';copy.style.minHeight='0';
    if(headerCopy){headerCopy.style.removeProperty('position');headerCopy.style.removeProperty('top');}
